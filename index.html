@@ -267,28 +267,25 @@ body.working *,body.working *::before,body.working *::after{animation-play-state
 .scan::before,.scan::after{content:"";position:absolute;left:0;right:0;pointer-events:none}
 .scan::before{top:0;height:100%;background:linear-gradient(transparent 55%,color-mix(in srgb,var(--acc) 45%,transparent));border-bottom:3px solid var(--acc);filter:drop-shadow(0 0 8px var(--acc));transform:translateY(-101%)}
 .scan::after{top:0;height:100%;background:linear-gradient(color-mix(in srgb,var(--acc) 45%,transparent),transparent 45%);border-top:3px solid var(--acc);filter:drop-shadow(0 0 8px var(--acc));opacity:0}
-#aiCount{margin:10px 0 0;font-size:14px}
-#aiSteps{list-style:none;padding:0;margin:14px auto;display:inline-block;text-align:left}
-#aiSteps li{display:flex;align-items:center;gap:12px;min-height:34px;color:var(--mute);transition:color .3s}
-#aiSteps li::before{content:"";flex:none;box-sizing:border-box;width:20px;height:20px;border-radius:50%;border:2px solid var(--line)}
-#aiSteps li.now{color:var(--ink);font-weight:600}
-#aiSteps li.now::before{border-color:var(--acc);border-right-color:transparent}
-#aiSteps li.ok::before{border-color:var(--acc);background:var(--acc) radial-gradient(circle,var(--on) 3px,transparent 4px)}
-#aiTime{font:600 28px Unbounded,system-ui,sans-serif;font-variant-numeric:tabular-nums}
-#aiLoad small{display:block;color:var(--mute)}
+.scan{display:block!important}
+.scan img{width:100%;max-height:360px!important}
+.aiRow{display:flex;align-items:center;gap:12px;margin-top:14px;text-align:left}
+.aiRow strong{display:block;font-size:17px}
+.aiRow small{display:block;color:var(--mute)}
+.aiRow small:empty{display:none}
+.spin{flex:none;width:22px;height:22px;border-radius:50%;border:2.5px solid var(--acc);border-right-color:transparent}
+#aiTime{margin-left:auto;font:600 20px Unbounded,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:no-preference){
 @keyframes sweepDown{0%{transform:translateY(-99%);opacity:1}49.9%{transform:translateY(0);opacity:1}50%,100%{transform:translateY(0);opacity:0}}
 @keyframes sweepUp{0%,49.9%{transform:translateY(99%);opacity:0}50%{transform:translateY(99%);opacity:1}100%{transform:translateY(0);opacity:1}}
 @keyframes turn{to{transform:rotate(360deg)}}
 @keyframes pop{50%{transform:scale(1.35)}}
 body.working #aiLoad,body.working #aiLoad *,body.working #aiLoad *::before{animation-play-state:running!important}
-body.working #aiLoad li{transition:color .3s!important}
 #aiLoad:not([hidden]){animation:in .35s ease-out}
 .scan::before{animation:sweepDown 4s ease-in-out infinite}
 .scan::after{animation:sweepUp 4s ease-in-out infinite}
 body.working #aiLoad *::after{animation-play-state:running!important}
-#aiSteps li.now::before{animation:turn .8s linear infinite}
-#aiSteps li.ok::before{animation:pop .4s ease-out}
+.spin{animation:turn .8s linear infinite}
 }
 </style>
 <script>
@@ -351,9 +348,7 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 <div id="load" hidden><strong id="pct" style="font:600 40px Unbounded,system-ui,sans-serif">0%</strong><progress id="prog" max="1" value="0"></progress></div>
 <section id="aiLoad" hidden>
 <div class="scan"><img id="aiPic" alt="Фото, которое улучшается"></div>
-<p id="aiCount"></p>
-<ol id="aiSteps"><li>Отправляю фото</li><li>Улучшаю</li><li>Сохраняю результат</li></ol>
-<div id="aiTime" role="timer">0:00</div><small>прошло времени</small>
+<div class="aiRow"><i class="spin" aria-hidden="true"></i><div><strong>Улучшаю фото</strong><small id="aiCount"></small></div><div id="aiTime" role="timer" aria-label="Прошло времени">0:00</div></div>
 </section>
 <div id="status" role="status"></div>
 <button class="ghost" id="stop" hidden>Остановить</button>
@@ -435,7 +430,6 @@ const size=b=>b<1e6?Math.round(b/1e3)+"\u00a0КБ":(b/1e6).toFixed(2).replace(".
 const say=t=>$("status").textContent=t;
 let label="";
 const stage=t=>{if(tab!=="enh")say(`${label}: ${t}`)};
-const phase=n=>[...$("aiSteps").children].forEach((li,i)=>li.className=i<n?"ok":i===n?"now":"");
 let clock=0;
 const timing=on=>{
   clearInterval(clock);$("aiLoad").hidden=!on;
@@ -721,7 +715,6 @@ async function one(src,o){
   const from={w:c.width,h:c.height};
   if(o.enh){
     if(hasAlpha(c))throw new Error("ai:картинки с прозрачностью не улучшаются");
-    phase(0);
     const small=Math.min(1,600/Math.max(c.width,c.height));
     $("aiPic").src=draw(c,c.width*small,c.height*small,true).toDataURL("image/jpeg",.85);
     try{
@@ -776,7 +769,7 @@ async function remote(blob){
   try{
     const form=new FormData();form.append("files",blob,"photo.jpg");
     const [path]=await (await ask(BASE+"/gradio_api/upload",{method:"POST",body:form})).json();
-    at="запуск обработки";phase(1);
+    at="запуск обработки";
     const data=[[{image:{path,meta:{_type:"gradio.FileData"}},caption:null}],
       "GFPGANv1.4.pth","SRVGG, realesr-general-x4v3.pth",2,"retinaface_resnet50",10,false,false,false];
     const {event_id}=await (await ask(BASE+"/gradio_api/call/inference",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({data})})).json();
@@ -791,7 +784,7 @@ async function remote(blob){
     const image=JSON.parse(done[1])?.[0]?.at(-1)?.image;
     const url=image?.url||(image?.path&&BASE+"/gradio_api/file="+image.path);
     if(!url)throw new Error("сервис не вернул фото");
-    at="скачивание результата";phase(2);
+    at="скачивание результата";
     return await (await ask(url)).blob();
   }catch(e){
     throw new Error(`шаг «${at}»: ${e.name==="AbortError"?"сервер не ответил за 5 минут":e.message}`);
@@ -839,11 +832,11 @@ const run=async(list,keep=[])=>{
   if(o.lim&&!(o.max>=2e4)){say("Укажите лимит не меньше 20 КБ.");return}
   if(o.exact&&o.max>1e8){say("Точный вес можно задать не больше 100 МБ.");return}
   busy(true);$("result").hidden=true;$("load").hidden=!!o.enh;paint(0);$("stop").hidden=!o.enh&&list.length<2;$("stop").textContent=o.enh?"Отменить":"Остановить";$("stop").disabled=false;$("retry").hidden=true;
-  if(o.enh){say("");$("aiPic").removeAttribute("src");phase(0);timing(true);$("aiPic").onload=()=>$("aiLoad").scrollIntoView({behavior:still()?"auto":"smooth",block:"center"})}stop=false;results=[...keep];retryList=[];
+  if(o.enh){say("");$("aiPic").removeAttribute("src");timing(true);$("aiPic").onload=()=>$("aiLoad").scrollIntoView({behavior:still()?"auto":"smooth",block:"center"})}stop=false;results=[...keep];retryList=[];
   const failed=[],used=new Set(keep.map(r=>r.name.toLowerCase()));
   for(let i=0;i<list.length&&!stop;i++){
     base=.95*i/list.length;span=.95/list.length;part=0;paint(base);label=list.length>1?`Фото ${i+1} из ${list.length}`:"Фото";
-    if(o.enh){phase(0);$("aiCount").textContent=list.length>1?label:""}
+    if(o.enh){$("aiCount").textContent=list.length>1?label:""}
     await new Promise(r=>setTimeout(r,30));
     try{
       const res=await one(list[i],o);
@@ -853,7 +846,7 @@ const run=async(list,keep=[])=>{
     }catch(e){if(o.enh&&stop)break;if(e.message.startsWith("ai:шаг"))retryList.push(list[i]);const why=e.message.startsWith("ai:")?e.message.slice(3):e.message==="open"?"формат не открывается":e.message==="limit"?"не влезает в лимит":e.message==="gif"?"анимация тяжелее лимита, а сжать её без потери движения нельзя":"не хватило памяти или сбой обработки";failed.push(`${list[i].name||`фото ${i+1}`} (${why})`)}
   }
   const cancelled=o.enh&&stop,made=results.length-keep.length;
-  if(o.enh){if(!cancelled){phase(3);await new Promise(r=>setTimeout(r,500))}timing(false)}
+  if(o.enh)timing(false);
   results.sort((a,b)=>files.indexOf(a.src)-files.indexOf(b.src));
   say("Готовлю сравнение «до и после»…");
   $("pick").replaceChildren(...results.map((r,i)=>new Option(`${r.name}: ${size(r.blob.size)}`,i)));
