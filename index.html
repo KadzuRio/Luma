@@ -305,7 +305,8 @@ body.working *,body.working *::before,body.working *::after{animation-play-state
 </details>
 </section>
 <section id="enhBox" hidden><span class="head">Улучшение нейросетью</span>
-<p style="margin:4px 0 0">Восстанавливает лица и увеличивает фото. Фото отправится в интернет, на сервер Hugging Face. Это может занять несколько минут.</p></section>
+<p style="margin:4px 0 0">Восстанавливает лица и увеличивает фото. Фото отправится в интернет, на сервер Hugging Face. Это может занять несколько минут.</p>
+<p style="margin:10px 0 0">Не получается? <a href="https://huggingface.co/spaces/avans06/Image_Face_Upscale_Restoration-GFPGAN-RestoreFormer-CodeFormer-GPEN" target="_blank" rel="noopener" style="color:var(--acc)">Открыть страницу нейросети</a> и улучшить фото там.</p></section>
 <p id="guess" aria-live="polite"></p>
 <button id="go" disabled>Обработать фото</button>
 </fieldset>
@@ -705,7 +706,7 @@ async function remote(blob){
     space=space||await Client.connect(SPACE);
     at="обработка на сервере";
     const res=await space.predict("/inference",[[{image:handle_file(new File([blob],"photo.jpg",{type:"image/jpeg"})),caption:null}],
-      "GFPGANv1.4.pth","SRVGG, realesr-general-x4v3.pth",2,"retinaface_resnet50",10,false,false]);
+      "GFPGANv1.4.pth","SRVGG, realesr-general-x4v3.pth",2,"retinaface_resnet50",10,false,false,false]);
     const first=res.data?.[0]?.[0],url=first?.image?.url||first?.url;
     if(!url)throw new Error("сервис не вернул фото");
     at="скачивание результата";
