@@ -261,13 +261,50 @@ h1 b i{animation:rise .4s ease-out calc(.15s + var(--n)*.05s) backwards,wave 30s
 #settings[open] #setX svg{animation:xin .4s ease-out}
 }
 body.working *,body.working *::before,body.working *::after{animation-play-state:paused!important;transition:none!important}
+#aiLoad{text-align:center;overflow:hidden}
+.scan{position:relative;display:inline-block;max-width:100%;overflow:hidden;border-radius:14px;line-height:0;background:var(--track)}
+.scan img{max-width:100%;max-height:240px;min-height:120px;object-fit:contain}
+.scan::before,.scan::after{content:"";position:absolute;left:0;right:0;pointer-events:none}
+.scan::before{top:0;height:100%;background:linear-gradient(transparent 55%,color-mix(in srgb,var(--acc) 45%,transparent));border-bottom:3px solid var(--acc);filter:drop-shadow(0 0 8px var(--acc));transform:translateY(-101%)}
+#aiCount{margin:10px 0 0;font-size:14px}
+#aiSteps{list-style:none;padding:0;margin:14px auto;display:inline-block;text-align:left}
+#aiSteps li{display:flex;align-items:center;gap:12px;min-height:34px;color:var(--mute);transition:color .3s}
+#aiSteps li::before{content:"";flex:none;box-sizing:border-box;width:20px;height:20px;border-radius:50%;border:2px solid var(--line)}
+#aiSteps li.now{color:var(--ink);font-weight:600}
+#aiSteps li.now::before{border-color:var(--acc);border-right-color:transparent}
+#aiSteps li.ok::before{border-color:var(--acc);background:var(--acc) radial-gradient(circle,var(--on) 3px,transparent 4px)}
+#aiTime{font:600 28px Unbounded,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#aiLoad small{display:block;color:var(--mute)}
+@media (prefers-reduced-motion:no-preference){
+@keyframes sweep{0%{transform:translateY(-101%)}100%{transform:translateY(100%)}}
+@keyframes turn{to{transform:rotate(360deg)}}
+@keyframes pop{50%{transform:scale(1.35)}}
+body.working #aiLoad,body.working #aiLoad *,body.working #aiLoad *::before{animation-play-state:running!important}
+body.working #aiLoad li{transition:color .3s!important}
+#aiLoad:not([hidden]){animation:in .35s ease-out}
+.scan::before{animation:sweep 2.2s cubic-bezier(.45,0,.55,1) infinite}
+#aiSteps li.now::before{animation:turn .8s linear infinite}
+#aiSteps li.ok::before{animation:pop .4s ease-out}
+}
 </style>
+<script>
+(()=>{
+  const real=window.matchMedia.bind(window),system=real("(prefers-reduced-motion: reduce)");
+  let force=false;
+  try{force=localStorage.getItem("luma-motion")==="1"}catch(e){}
+  window.matchMedia=q=>/reduced-motion:\s*reduce/.test(q)?{get matches(){return!force&&system.matches}}:real(q);
+  const rules=[...document.querySelector("style").sheet.cssRules].filter(x=>x.media&&x.media.mediaText.includes("reduced-motion")).map(x=>[x,x.media.mediaText]);
+  const apply=()=>rules.forEach(([x,text])=>x.media.mediaText=force?(text.includes("no-preference")?"all":"not all"):text);
+  apply();
+  window.motion={get:()=>force,set:v=>{force=v;apply();try{localStorage.setItem("luma-motion",v?"1":"0")}catch(e){}}};
+})();
+</script>
 </head>
 <body>
 <main>
 <button id="theme" type="button" aria-label="Тёмная тема" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><mask id="moonMask"><rect x="-4" y="-4" width="32" height="32" fill="#fff"/><circle class="bite" cx="25" cy="0" r="7.5" fill="#000" stroke="none"/></mask><circle class="core" cx="12" cy="12" r="5" fill="currentColor" stroke="none" mask="url(#moonMask)"/><path class="rays" d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
 <h1 aria-label="Luma"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M14.3 8 20 17.8M9.7 8H21M7.4 12 13 2.5M9.7 16 4 6.2M14.3 16H3M16.6 12 11 21.5"/></svg><b aria-hidden="true"><i style="--n:0">L</i><i style="--n:1">u</i><i style="--n:2">m</i><i style="--n:3">a</i></b></h1>
-<p>Фото не покидают устройство, пока вы не запустите улучшение.</p>
+<p>Сжатие, улучшение и PDF.</p>
 <div class="seg" id="kind"><button data-v="photo" aria-pressed="true">Фото</button><button data-v="enh">Улучшить</button><button data-v="comic">Собрать PDF</button></div>
 <fieldset id="all">
 <label><section class="drop" id="drop"><svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.7"/><path d="m4 18 5.5-5 4 3.5 3-2.5 4 4"/></svg><br><span class="head" id="name">Выбрать фото</span><input type="file" id="file" accept="image/*,.heic,.heif" multiple></section></label>
@@ -304,13 +341,16 @@ body.working *,body.working *::before,body.working *::after{animation-play-state
 </div>
 </details>
 </section>
-<section id="enhBox" hidden><span class="head">Улучшение нейросетью</span>
-<p style="margin:4px 0 0">Восстанавливает лица и увеличивает фото. Фото отправится в интернет, на сервер Hugging Face. Это может занять несколько минут.</p>
-<p style="margin:10px 0 0">Не получается? <a href="https://huggingface.co/spaces/avans06/Image_Face_Upscale_Restoration-GFPGAN-RestoreFormer-CodeFormer-GPEN" target="_blank" rel="noopener" style="color:var(--acc)">Открыть страницу нейросети</a> и улучшить фото там.</p></section>
 <p id="guess" aria-live="polite"></p>
 <button id="go" disabled>Обработать фото</button>
 </fieldset>
 <div id="load" hidden><strong id="pct" style="font:600 40px Unbounded,system-ui,sans-serif">0%</strong><progress id="prog" max="1" value="0"></progress></div>
+<section id="aiLoad" hidden>
+<div class="scan"><img id="aiPic" alt="Фото, которое улучшается"></div>
+<p id="aiCount"></p>
+<ol id="aiSteps"><li>Отправляю фото</li><li>Улучшаю</li><li>Сохраняю результат</li></ol>
+<div id="aiTime" role="timer">0:00</div><small>прошло времени</small>
+</section>
 <div id="status" role="status"></div>
 <button class="ghost" id="stop" hidden>Остановить</button>
 <section id="pdfOut" hidden><p id="pdfInfo"></p><button id="pdfSave">Скачать PDF</button></section>
@@ -337,6 +377,7 @@ body.working *,body.working *::before,body.working *::after{animation-play-state
 <div class="seg" id="naming"><button type="button" data-v="done">С «-готово»</button><button type="button" data-v="same">Как было</button><button type="button" data-v="num">По порядку</button></div></div>
 <label class="opt"><span>Дата съёмки<small>Остаётся в фото JPEG</small></span><input type="checkbox" id="keepDate" checked></label></div>
 <h3>Оформление</h3>
+<div class="group" style="margin-bottom:10px"><label class="opt"><span>Анимации всегда<small>Даже если они выключены на устройстве</small></span><input type="checkbox" id="anim"></label></div>
 <details class="group"><summary>Цвет приложения</summary><div>
 <div class="seg" id="ctabs"><button type="button" data-v="ready" aria-pressed="true">Готовые</button><button type="button" data-v="own" aria-pressed="false">Свой цвет</button></div>
 <div id="colors" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;justify-items:center;margin-bottom:14px"></div>
@@ -348,7 +389,7 @@ body.working *,body.working *::before,body.working *::after{animation-play-state
 </div>
 <button type="button" class="ghost" id="colorOff">Вернуть обычный</button>
 </div></details>
-<details class="group"><summary>О приложении</summary><div><p>Luma сжимает фото, а ещё собирает из них PDF. Сжатие и PDF работают на вашем устройстве. Для улучшения качества фото отправляется на сторонний сервис Hugging Face.</p>
+<details class="group"><summary>О приложении</summary><div><p>Luma сжимает фото, а ещё собирает из них PDF. Сжатие и PDF работают на вашем устройстве. Для улучшения фото отправляется через интернет на сторонний сервер.</p>
 <b>Как пользоваться</b>
 <ol><li>Выберите одно или несколько фото.</li><li>Выберите лимит веса.</li><li>Нажмите «Обработать».</li><li>Сравните «до и после» и сохраните.</li></ol>
 <b>Улучшение</b>
@@ -388,7 +429,15 @@ const downloads=window.claude?.use?window.claude.use("downloads"):Promise.resolv
 const size=b=>b<1e6?Math.round(b/1e3)+"\u00a0КБ":(b/1e6).toFixed(2).replace(".",",")+"\u00a0МБ";
 const say=t=>$("status").textContent=t;
 let label="";
-const stage=t=>say(`${label}: ${t}`);
+const stage=t=>{if(tab!=="enh")say(`${label}: ${t}`)};
+const phase=n=>[...$("aiSteps").children].forEach((li,i)=>li.className=i<n?"ok":i===n?"now":"");
+let clock=0;
+const timing=on=>{
+  clearInterval(clock);$("aiLoad").hidden=!on;
+  if(!on)return;
+  const start=Date.now(),tick=()=>{const t=Math.floor((Date.now()-start)/1000);$("aiTime").textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}`};
+  tick();clock=setInterval(tick,500);
+};
 let base=0,span=1,part=0;
 let goal=0,seen=0;
 const render=()=>{$("prog").value=seen;$("pct").textContent=Math.floor(seen*100+.001)+"%"};
@@ -428,7 +477,7 @@ function view(){
   mark();
   const pdf=tab==="pdf",enh=tab==="enh",n=files.length;
   press("kind",pdf?"comic":enh?"enh":"photo");
-  $("setBox").hidden=pdf||enh||!n;$("enhBox").hidden=!enh||!n;$("fineLim").hidden=tab==="none";$("go").hidden=!n;$("pdfBox").hidden=!pdf||!n;
+  $("setBox").hidden=pdf||enh||!n;$("fineLim").hidden=tab==="none";$("go").hidden=!n;$("pdfBox").hidden=!pdf||!n;
   $("go").textContent=pdf?"Собрать PDF":enh?(n>1?`Улучшить все (${n})`:"Улучшить фото"):n>1?`Сжать все (${n})`:"Сжать фото";
   $("result").hidden=$("pdfOut").hidden=true;
   guess();
@@ -642,6 +691,12 @@ $("setX").onclick=async()=>{
 };
 $("settings").addEventListener("close",()=>{if($("settings").returnValue!=="ok"){choose(colorWas);const[d,a,n]=was;setAuto(a);if($("keepDate").checked!==d||naming!==n){setDate(d);setNaming(n);stale()}}});
 $("settings").onclose=()=>$("gear").setAttribute("aria-expanded","false");
+// переключатель анимаций; крестик и Esc возвращают прежнее значение
+let motionWas=false;
+$("gear").addEventListener("click",()=>{motionWas=motion.get();$("anim").checked=motionWas});
+$("anim").onchange=()=>motion.set($("anim").checked);
+$("settings").addEventListener("close",()=>{if($("settings").returnValue!=="ok")motion.set(motionWas)});
+$("reset").addEventListener("click",()=>{if(!armed&&!$("all").disabled){motion.set(false);motionWas=false;$("anim").checked=false}});
 // холст оставил бы от анимации только первый кадр
 const animated=async f=>{
   const mark={"image/gif":/\x21\xf9\x04[\s\S]*\x21\xf9\x04/,"image/webp":/ANMF/,"image/png":/acTL/}[f.type];
@@ -660,7 +715,9 @@ async function one(src,o){
   let c=rotated(),enhanced=false;
   if(o.enh){
     if(hasAlpha(c))throw new Error("ai:картинки с прозрачностью не улучшаются");
-    stage("улучшаю на сервере, это может занять несколько минут");
+    phase(0);
+    const small=Math.min(1,600/Math.max(c.width,c.height));
+    $("aiPic").src=draw(c,c.width*small,c.height*small,true).toDataURL("image/jpeg",.85);
     try{
       // отправляем копию без геометок, не больше 1600 пикселей
       const k=Math.min(1,1600/Math.max(c.width,c.height));
@@ -710,7 +767,7 @@ async function remote(blob){
   try{
     const form=new FormData();form.append("files",blob,"photo.jpg");
     const [path]=await (await ask(BASE+"/gradio_api/upload",{method:"POST",body:form})).json();
-    at="запуск обработки";
+    at="запуск обработки";phase(1);
     const data=[[{image:{path,meta:{_type:"gradio.FileData"}},caption:null}],
       "GFPGANv1.4.pth","SRVGG, realesr-general-x4v3.pth",2,"retinaface_resnet50",10,false,false,false];
     const {event_id}=await (await ask(BASE+"/gradio_api/call/inference",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({data})})).json();
@@ -724,7 +781,7 @@ async function remote(blob){
     const image=JSON.parse(done[1])?.[0]?.[0]?.image;
     const url=image?.url||(image?.path&&BASE+"/gradio_api/file="+image.path);
     if(!url)throw new Error("сервис не вернул фото");
-    at="скачивание результата";
+    at="скачивание результата";phase(2);
     return await (await ask(url)).blob();
   }catch(e){
     throw new Error(`шаг «${at}»: ${e.name==="AbortError"?"сервер не ответил за 5 минут":e.message}`);
@@ -771,10 +828,12 @@ const run=async list=>{
   const o=options();
   if(o.lim&&!(o.max>=2e4)){say("Укажите лимит не меньше 20 КБ.");return}
   if(o.exact&&o.max>1e8){say("Точный вес можно задать не больше 100 МБ.");return}
-  busy(true);$("result").hidden=true;$("load").hidden=false;paint(0);$("stop").hidden=list.length<2;stop=false;results=[];
+  busy(true);$("result").hidden=true;$("load").hidden=!!o.enh;paint(0);$("stop").hidden=list.length<2;
+  if(o.enh){say("");$("aiPic").removeAttribute("src");phase(0);timing(true);$("aiPic").onload=()=>$("aiLoad").scrollIntoView({behavior:still()?"auto":"smooth",block:"center"})}stop=false;results=[];
   const failed=[],used=new Set();
   for(let i=0;i<list.length&&!stop;i++){
     base=.95*i/list.length;span=.95/list.length;part=0;paint(base);label=list.length>1?`Фото ${i+1} из ${list.length}`:"Фото";
+    if(o.enh){phase(0);$("aiCount").textContent=list.length>1?label:""}
     await new Promise(r=>setTimeout(r,30));
     try{
       const res=await one(list[i],o);
@@ -783,6 +842,7 @@ const run=async list=>{
       used.add(name.toLowerCase());res.name=name;results.push(res);
     }catch(e){const why=e.message.startsWith("ai:")?e.message.slice(3):e.message==="open"?"формат не открывается":e.message==="limit"?"не влезает в лимит":e.message==="gif"?"анимация тяжелее лимита, а сжать её без потери движения нельзя":"не хватило памяти или сбой обработки";failed.push(`${list[i].name||`фото ${i+1}`} (${why})`)}
   }
+  if(o.enh){phase(3);await new Promise(r=>setTimeout(r,500));timing(false)}
   say("Готовлю сравнение «до и после»…");
   $("pick").replaceChildren(...results.map((r,i)=>new Option(`${r.name}: ${size(r.blob.size)}`,i)));
   if(results.length){$("pick").hidden=$("zipall").hidden=$("gallery").hidden=results.length<2;try{await show(0)}catch(e){}}
