@@ -697,26 +697,38 @@ async function one(src,o){
 }
 // улучшение считает чужой сервер (Hugging Face Space), поэтому телефон не нагружается
 const SPACE="avans06/Image_Face_Upscale_Restoration-GFPGAN-RestoreFormer-CodeFormer-GPEN";
-let space=null;
+// обращаемся к серверу напрямую, без куки и сторонних библиотек
+const BASE="https://avans06-image-face-upscale-restoration-gfpgan-re-05d4627.hf.space";
 async function remote(blob){
-  let timer,at="загрузка модуля";
-  const work=(async()=>{
-    const {Client,handle_file}=await import("https://cdn.jsdelivr.net/npm/@gradio/client@2.2.0/dist/index.min.js");
-    at="подключение к серверу";
-    space=space||await Client.connect(SPACE);
+  let at="отправка фото";
+  const stopper=new AbortController(),timer=setTimeout(()=>stopper.abort(),3e5);
+  const ask=async(url,options={})=>{
+    const res=await fetch(url,{credentials:"omit",signal:stopper.signal,...options});
+    if(!res.ok)throw new Error("сервер ответил "+res.status);
+    return res;
+  };
+  try{
+    const form=new FormData();form.append("files",blob,"photo.jpg");
+    const [path]=await (await ask(BASE+"/gradio_api/upload",{method:"POST",body:form})).json();
+    at="запуск обработки";
+    const data=[[{image:{path,meta:{_type:"gradio.FileData"}},caption:null}],
+      "GFPGANv1.4.pth","SRVGG, realesr-general-x4v3.pth",2,"retinaface_resnet50",10,false,false,false];
+    const {event_id}=await (await ask(BASE+"/gradio_api/call/inference",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({data})})).json();
     at="обработка на сервере";
-    const res=await space.predict("/inference",[[{image:handle_file(new File([blob],"photo.jpg",{type:"image/jpeg"})),caption:null}],
-      "GFPGANv1.4.pth","SRVGG, realesr-general-x4v3.pth",2,"retinaface_resnet50",10,false,false,false]);
-    const first=res.data?.[0]?.[0],url=first?.image?.url||first?.url;
+    const text=await (await ask(BASE+"/gradio_api/call/inference/"+event_id)).text();
+    const done=text.match(/event: complete\r?\ndata: (.*)/);
+    if(!done){
+      const fail=text.match(/event: error\r?\ndata: (.*)/);
+      throw new Error(fail&&fail[1]!=="null"?fail[1]:"сервер не смог обработать фото, возможно, он перегружен");
+    }
+    const image=JSON.parse(done[1])?.[0]?.[0]?.image;
+    const url=image?.url||(image?.path&&BASE+"/gradio_api/file="+image.path);
     if(!url)throw new Error("сервис не вернул фото");
     at="скачивание результата";
-    const file=await fetch(url);
-    if(!file.ok)throw new Error("не удалось скачать результат");
-    return file.blob();
-  })();
-  try{return await Promise.race([work,new Promise((_,no)=>timer=setTimeout(()=>no(new Error("сервис не ответил за 5 минут")),3e5))])}
-  catch(e){space=null;throw new Error(`шаг «${at}»: ${e?.message||e?.title||"ошибка сервиса"}`)}
-  finally{clearTimeout(timer)}
+    return await (await ask(url)).blob();
+  }catch(e){
+    throw new Error(`шаг «${at}»: ${e.name==="AbortError"?"сервер не ответил за 5 минут":e.message}`);
+  }finally{clearTimeout(timer)}
 }
 function options(){
   if(tab==="enh")return{enh:true,lim:false,max:Infinity,exact:false,want:0,fmt:"auto"};
