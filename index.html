@@ -357,6 +357,7 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 </section>
 <div id="status" role="status"></div>
 <button class="ghost" id="stop" hidden>Остановить</button>
+<button type="button" id="retry" style="margin-bottom:12px" hidden>Повторить</button>
 <section id="pdfOut" hidden><p id="pdfInfo"></p><button id="pdfSave">Скачать PDF</button></section>
 <section id="result" hidden>
 <select id="pick" aria-label="Какое фото показать" style="width:100%;margin-bottom:10px" hidden></select>
@@ -427,7 +428,7 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 if(typeof document!="undefined"){
 const $=id=>document.getElementById(id);
 const turns=new WeakMap();
-let files=[],results=[],img=null,turn=0,cur=0,shown=0,stop=false,outUrl="",beforeUrl="",tab="lim";
+let files=[],results=[],img=null,turn=0,cur=0,shown=0,stop=false,cancel=null,retryList=[],outUrl="",beforeUrl="",tab="lim";
 const icon=d=>`<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 const downloads=window.claude?.use?window.claude.use("downloads"):Promise.resolve(undefined);
 const size=b=>b<1e6?Math.round(b/1e3)+"\u00a0КБ":(b/1e6).toFixed(2).replace(".",",")+"\u00a0МБ";
@@ -461,7 +462,7 @@ const press=(box,v)=>{
 const seg=(box,fn)=>$(box).onclick=e=>{const v=e.target.dataset.v;if(v){press(box,v);fn(v)}};
 let photoTab="lim";
 ["input","change"].forEach(ev=>$("all").addEventListener(ev,()=>mark()));
-const stale=()=>{results=[];$("result").hidden=$("pdfOut").hidden=true};
+const stale=()=>{results=[];$("result").hidden=$("pdfOut").hidden=$("retry").hidden=true};
 ["input","change"].forEach(ev=>$("all").addEventListener(ev,stale));
 $("all").addEventListener("click",e=>{if(e.target.closest("#modes,#quick"))stale()});
 ["input","change","click"].forEach(ev=>$("all").addEventListener(ev,e=>{if(e.target.id!=="go")guess()}));
@@ -483,7 +484,7 @@ function view(){
   press("kind",pdf?"comic":enh?"enh":"photo");
   $("setBox").hidden=pdf||enh||!n;$("fineLim").hidden=tab==="none";$("go").hidden=!n;$("pdfBox").hidden=!pdf||!n;
   $("go").textContent=pdf?"Собрать PDF":enh?(n>1?`Улучшить все (${n})`:"Улучшить фото"):n>1?`Сжать все (${n})`:"Сжать фото";
-  $("result").hidden=$("pdfOut").hidden=true;
+  $("result").hidden=$("pdfOut").hidden=$("retry").hidden=true;
   guess();
 }
 function retab(){tab=photoTab=isOn("quick","0")?"lim":"none";view();remember()}
@@ -547,7 +548,7 @@ async function thumbs(){
           el.animate?.([{transform:`translateX(${dx}px)`},{transform:"none"}],{duration:300,easing:"ease-out"});
         });
         card.scrollIntoView({block:"nearest",inline:"nearest",behavior:"smooth"});
-        results=[];$("result").hidden=$("pdfOut").hidden=true;
+        results=[];$("result").hidden=$("pdfOut").hidden=$("retry").hidden=true;
       };
       arrows.append(b);
     }
@@ -555,7 +556,7 @@ async function thumbs(){
     const tilt=()=>pic.style.transform=`rotate(${(turns.get(f)||0)*90}deg)`;
     rot.onclick=()=>{turns.set(f,((turns.get(f)||0)+1)%4);tilt();
       const a=turns.get(f)*90;
-      if(!calm.matches)pic.animate?.([{transform:`rotate(${a-90}deg)`},{transform:`rotate(${a}deg)`}],{duration:300,easing:"ease-out"});results=[];$("result").hidden=$("pdfOut").hidden=true};
+      if(!calm.matches)pic.animate?.([{transform:`rotate(${a-90}deg)`},{transform:`rotate(${a}deg)`}],{duration:300,easing:"ease-out"});results=[];$("result").hidden=$("pdfOut").hidden=$("retry").hidden=true};
     arrows.insertBefore(rot,arrows.lastChild);tilt();
     card.append(pic,x,text,arrows);return{f,pic,card};
   });
@@ -764,7 +765,9 @@ const SPACE="avans06/Image_Face_Upscale_Restoration-GFPGAN-RestoreFormer-CodeFor
 const BASE="https://avans06-image-face-upscale-restoration-gfpgan-re-05d4627.hf.space";
 async function remote(blob){
   let at="отправка фото";
+  if(stop)throw new Error("отменено");
   const stopper=new AbortController(),timer=setTimeout(()=>stopper.abort(),3e5);
+  cancel=()=>stopper.abort();
   const ask=async(url,options={})=>{
     const res=await fetch(url,{credentials:"omit",signal:stopper.signal,...options});
     if(!res.ok)throw new Error("сервер ответил "+res.status);
@@ -792,7 +795,7 @@ async function remote(blob){
     return await (await ask(url)).blob();
   }catch(e){
     throw new Error(`шаг «${at}»: ${e.name==="AbortError"?"сервер не ответил за 5 минут":e.message}`);
-  }finally{clearTimeout(timer)}
+  }finally{clearTimeout(timer);cancel=null}
 }
 function options(){
   if(tab==="enh")return{enh:true,lim:false,max:Infinity,exact:false,want:0,fmt:"auto"};
@@ -830,34 +833,38 @@ async function estimate(){
   else if(limited&&bytes>o.max)text=`Чтобы уложиться в ${size(o.max)}, фото сожмётся сильнее (без лимита около ${size(bytes)})`;
   out.textContent=text+(files.length>1?" (по первому фото)":"");
 }
-const run=async list=>{
+const run=async(list,keep=[])=>{
   remember();
   const o=options();
   if(o.lim&&!(o.max>=2e4)){say("Укажите лимит не меньше 20 КБ.");return}
   if(o.exact&&o.max>1e8){say("Точный вес можно задать не больше 100 МБ.");return}
-  busy(true);$("result").hidden=true;$("load").hidden=!!o.enh;paint(0);$("stop").hidden=list.length<2;
-  if(o.enh){say("");$("aiPic").removeAttribute("src");phase(0);timing(true);$("aiPic").onload=()=>$("aiLoad").scrollIntoView({behavior:still()?"auto":"smooth",block:"center"})}stop=false;results=[];
-  const failed=[],used=new Set();
+  busy(true);$("result").hidden=true;$("load").hidden=!!o.enh;paint(0);$("stop").hidden=!o.enh&&list.length<2;$("stop").textContent=o.enh?"Отменить":"Остановить";$("stop").disabled=false;$("retry").hidden=true;
+  if(o.enh){say("");$("aiPic").removeAttribute("src");phase(0);timing(true);$("aiPic").onload=()=>$("aiLoad").scrollIntoView({behavior:still()?"auto":"smooth",block:"center"})}stop=false;results=[...keep];retryList=[];
+  const failed=[],used=new Set(keep.map(r=>r.name.toLowerCase()));
   for(let i=0;i<list.length&&!stop;i++){
     base=.95*i/list.length;span=.95/list.length;part=0;paint(base);label=list.length>1?`Фото ${i+1} из ${list.length}`:"Фото";
     if(o.enh){phase(0);$("aiCount").textContent=list.length>1?label:""}
     await new Promise(r=>setTimeout(r,30));
     try{
       const res=await one(list[i],o);
-      if(naming==="num")res.name=`фото-${i+1}${(res.name.match(/\.[^.]*$/)||[""])[0]}`;
+      if(naming==="num")res.name=`фото-${files.indexOf(list[i])+1}${(res.name.match(/\.[^.]*$/)||[""])[0]}`;
       let name=res.name;for(let n=2;used.has(name.toLowerCase());n++)name=res.name.replace(/(\.[^.]*)?$/,`-${n}$1`);
       used.add(name.toLowerCase());res.name=name;results.push(res);
-    }catch(e){const why=e.message.startsWith("ai:")?e.message.slice(3):e.message==="open"?"формат не открывается":e.message==="limit"?"не влезает в лимит":e.message==="gif"?"анимация тяжелее лимита, а сжать её без потери движения нельзя":"не хватило памяти или сбой обработки";failed.push(`${list[i].name||`фото ${i+1}`} (${why})`)}
+    }catch(e){if(o.enh&&stop)break;if(e.message.startsWith("ai:шаг"))retryList.push(list[i]);const why=e.message.startsWith("ai:")?e.message.slice(3):e.message==="open"?"формат не открывается":e.message==="limit"?"не влезает в лимит":e.message==="gif"?"анимация тяжелее лимита, а сжать её без потери движения нельзя":"не хватило памяти или сбой обработки";failed.push(`${list[i].name||`фото ${i+1}`} (${why})`)}
   }
-  if(o.enh){phase(3);await new Promise(r=>setTimeout(r,500));timing(false)}
+  const cancelled=o.enh&&stop,made=results.length-keep.length;
+  if(o.enh){if(!cancelled){phase(3);await new Promise(r=>setTimeout(r,500))}timing(false)}
+  results.sort((a,b)=>files.indexOf(a.src)-files.indexOf(b.src));
   say("Готовлю сравнение «до и после»…");
   $("pick").replaceChildren(...results.map((r,i)=>new Option(`${r.name}: ${size(r.blob.size)}`,i)));
   if(results.length){$("pick").hidden=$("zipall").hidden=$("gallery").hidden=results.length<2;try{await show(0)}catch(e){}}
   paint(1);while(seen<goal)await new Promise(r=>setTimeout(r,30));
   await new Promise(r=>setTimeout(r,200));
   const narrowed=results.filter(r=>r.narrow).length;
-  say(`Готово: ${results.length} из ${list.length}.`+(narrowed?` Ради лимита уменьшено разрешение, фото: ${narrowed}.`:"")+(failed.length?` Не получилось: ${failed.join(", ")}.`:""));
+  say((cancelled?"Улучшение отменено. ":"")+`Готово: ${made} из ${list.length}.`+(narrowed?` Ради лимита уменьшено разрешение, фото: ${narrowed}.`:"")+(failed.length?` Не получилось: ${failed.join(", ")}.`:""));
   busy(false);$("load").hidden=$("stop").hidden=true;
+  $("retry").hidden=!retryList.length;
+  $("retry").textContent=retryList.length>1?`Повторить (${retryList.length})`:"Повторить";
   reveal();
 };
 async function show(i){
@@ -978,7 +985,7 @@ $("page").onchange=()=>["orient","fill"].forEach(id=>$(id).closest("label").hidd
 $("page").onchange();
 $("pq").addEventListener("change",()=>$("lossless").disabled=$("pq").value!=="orig");
 async function makePdf(){
-  busy(true);$("load").hidden=false;$("pdfOut").hidden=true;$("stop").hidden=false;stop=false;paint(0);
+  busy(true);$("load").hidden=false;$("pdfOut").hidden=true;$("stop").hidden=false;$("stop").textContent="Остановить";$("stop").disabled=false;stop=false;paint(0);
   const set={size:$("page").value,orient:$("orient").value,margin:+$("margin").value*72/25.4,fill:$("fill").value==="fill"};
   const max=+$("pmax").value*1e6,pq=$("pq").value,lossless=$("lossless").checked;
   // если PDF тяжелее лимита, каждая следующая попытка сжимает сильнее
@@ -1019,7 +1026,12 @@ async function track(btn,job){
 $("pdfSave").onclick=()=>track($("pdfSave"),async()=>{const ok=await give(pdfFile.blob,pdfFile.name);if(ok)released();return ok});
 $("go").onclick=()=>tab==="pdf"?makePdf():run(files);
 $("pick").onchange=e=>show(+e.target.value).catch(()=>say("Не удалось показать фото."));
-$("stop").onclick=()=>{stop=true;say("Остановлю после текущего фото.")};
+$("stop").onclick=()=>{
+  stop=true;
+  if(tab!=="enh"){say("Остановлю после текущего фото.");return}
+  $("stop").disabled=true;say("Отменяю…");cancel?.();
+};
+$("retry").onclick=()=>run(retryList,results);
 const split=v=>{v=Math.max(0,Math.min(100,v));$("slide").value=v;$("before").style.clipPath=`inset(0 ${100-v}% 0 0)`;$("bar").style.left=v+"%"};
 $("slide").oninput=e=>split(+e.target.value);
 $("cmp").onpointerdown=$("cmp").onpointermove=e=>{
