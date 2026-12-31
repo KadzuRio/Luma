@@ -267,8 +267,7 @@ body.working *,body.working *::before,body.working *::after{animation-play-state
 .scan::before,.scan::after{content:"";position:absolute;left:0;right:0;pointer-events:none}
 .scan::before{top:0;height:100%;background:linear-gradient(transparent 55%,color-mix(in srgb,var(--acc) 45%,transparent));border-bottom:3px solid var(--acc);filter:drop-shadow(0 0 8px var(--acc));transform:translateY(-101%)}
 .scan::after{top:0;height:100%;background:linear-gradient(color-mix(in srgb,var(--acc) 45%,transparent),transparent 45%);border-top:3px solid var(--acc);filter:drop-shadow(0 0 8px var(--acc));opacity:0}
-.scan{display:block!important}
-.scan img{width:100%;max-height:360px!important}
+.scan img{max-height:360px!important}
 .aiRow{display:flex;align-items:center;gap:12px;margin-top:14px;text-align:left}
 .aiRow strong{display:block;font-size:17px}
 .aiRow small{display:block;color:var(--mute)}
@@ -287,6 +286,10 @@ body.working #aiLoad,body.working #aiLoad *,body.working #aiLoad *::before{anima
 body.working #aiLoad *::after{animation-play-state:running!important}
 .spin{animation:turn .8s linear infinite}
 }
+/* низкий экран: кнопка не закрывает стрелки под фото */
+@media (max-height:740px){#go:not(:disabled){position:static}}
+/* узкий экран: подписи названий файлов не слипаются */
+#settings #naming button{white-space:normal;line-height:1.2}
 </style>
 <script>
 (()=>{
@@ -343,6 +346,7 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 </details>
 </section>
 <p id="guess" aria-live="polite"></p>
+<p id="enhNote" style="text-align:center;font-size:14px" hidden>Для улучшения фото отправляется на сторонний сервер.</p>
 <button id="go" disabled>Обработать фото</button>
 </fieldset>
 <div id="load" hidden><strong id="pct" style="font:600 40px Unbounded,system-ui,sans-serif">0%</strong><progress id="prog" max="1" value="0"></progress></div>
@@ -374,7 +378,7 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 <div class="group"><label class="opt"><span>Обрабатывать сразу<small>Сжатие сразу после выбора фото</small></span><input type="checkbox" id="autoRun"></label></div>
 <h3>Сохранение</h3>
 <div class="group"><div class="opt block"><span>Названия файлов</span>
-<div class="seg" id="naming"><button type="button" data-v="done">С «-готово»</button><button type="button" data-v="same">Как было</button><button type="button" data-v="num">По порядку</button></div></div>
+<div class="seg" id="naming"><button type="button" data-v="done">С пометкой</button><button type="button" data-v="same">Как было</button><button type="button" data-v="num">По порядку</button></div></div>
 <label class="opt"><span>Дата съёмки<small>Остаётся в фото JPEG</small></span><input type="checkbox" id="keepDate" checked></label></div>
 <h3>Оформление</h3>
 <div class="group" style="margin-bottom:10px"><label class="opt"><span>Анимации всегда<small>Даже если они выключены на устройстве</small></span><input type="checkbox" id="anim"></label></div>
@@ -456,7 +460,7 @@ const press=(box,v)=>{
 const seg=(box,fn)=>$(box).onclick=e=>{const v=e.target.dataset.v;if(v){press(box,v);fn(v)}};
 let photoTab="lim";
 ["input","change"].forEach(ev=>$("all").addEventListener(ev,()=>mark()));
-const stale=()=>{results=[];$("result").hidden=$("pdfOut").hidden=$("retry").hidden=true};
+const stale=()=>{if($("all").disabled)return;results=[];$("result").hidden=$("pdfOut").hidden=$("retry").hidden=true};
 ["input","change"].forEach(ev=>$("all").addEventListener(ev,stale));
 $("all").addEventListener("click",e=>{if(e.target.closest("#modes,#quick"))stale()});
 ["input","change","click"].forEach(ev=>$("all").addEventListener(ev,e=>{if(e.target.id!=="go")guess()}));
@@ -476,7 +480,7 @@ function view(){
   mark();
   const pdf=tab==="pdf",enh=tab==="enh",n=files.length;
   press("kind",pdf?"comic":enh?"enh":"photo");
-  $("setBox").hidden=pdf||enh||!n;$("fineLim").hidden=tab==="none";$("go").hidden=!n;$("pdfBox").hidden=!pdf||!n;
+  $("setBox").hidden=pdf||enh||!n;$("fineLim").hidden=tab==="none";$("go").hidden=!n;$("enhNote").hidden=!enh||!n;$("pdfBox").hidden=!pdf||!n;
   $("go").textContent=pdf?"Собрать PDF":enh?(n>1?`Улучшить все (${n})`:"Улучшить фото"):n>1?`Сжать все (${n})`:"Сжать фото";
   $("result").hidden=$("pdfOut").hidden=$("retry").hidden=true;
   guess();
@@ -496,8 +500,10 @@ const open=f=>decode(f).catch(async e=>{
   return decode(await converted.get(f));
 });
 function load(list,append){
+  const given=list.length;
   list=[...list].filter(f=>!f.type||f.type.startsWith("image/"));
-  if(!list.length||$("all").disabled)return;
+  if($("all").disabled)return;
+  if(!list.length){if(given)say("Это не фото. Выберите картинку.");return}
   if(!append)nextChapter();
   files=append?files.concat(list):list;picked();thumbs();
   if($("autoRun").checked&&tab!=="pdf"&&tab!=="enh")run(files);
@@ -678,7 +684,11 @@ $("reset").onclick=()=>{
   colorWas="";was=[true,false,"done"];
   press("quick","5");
   $("mb").value=5;$("unit").value="1000000";$("fmt").value="auto";$("width").value="";$("exact").checked=false;
-  tab=photoTab="lim";stale();view();remember();
+  tab=photoTab="lim";
+  // параметры PDF тоже настройки; название и номер не трогаем
+  for(const[id,v]of[["page","img"],["pq","orig"],["orient","auto"],["margin","0"],["fill","fit"],["side","0"],["pmax",""]])$(id).value=v;
+  $("lossless").checked=true;$("lossless").disabled=false;$("page").onchange();keepComic();
+  stale();view();remember();
 };
 $("gear").onclick=()=>{colorWas=color;was=[$("keepDate").checked,$("autoRun").checked,naming];disarm();sync(color||"#2b46d9");$("settings").returnValue="";$("settings").showModal();$("gear").setAttribute("aria-expanded","true")};
 $("setClose").onclick=()=>$("settings").close("ok");
@@ -698,7 +708,7 @@ $("settings").addEventListener("close",()=>{if($("settings").returnValue!=="ok")
 $("reset").addEventListener("click",()=>{if(!armed&&!$("all").disabled){motion.set(false);motionWas=false;$("anim").checked=false}});
 // холст оставил бы от анимации только первый кадр
 const animated=async f=>{
-  const mark={"image/gif":/\x21\xf9\x04[\s\S]*\x21\xf9\x04/,"image/webp":/ANMF/,"image/png":/acTL/}[f.type];
+  const mark={"image/gif":/NETSCAPE2\.0|\x21\xf9\x04[\s\S]*\x21\xf9\x04/,"image/webp":/ANMF/,"image/png":/acTL/}[f.type];
   return!!mark&&mark.test(new TextDecoder("latin1").decode(await f.arrayBuffer()));
 };
 const busy=v=>{document.body.classList.toggle("working",v);$("all").disabled=v;[...$("kind").children].forEach(b=>b.disabled=v)};
@@ -709,7 +719,8 @@ async function one(src,o){
     if(o.enh)throw new Error("ai:анимацию улучшить нельзя");
     if(lim&&src.size>max)throw new Error("gif");
     const blob=o.exact&&src.size<max?new Blob([src,new Uint8Array(max-src.size)],{type:src.type}):src;
-    return{src,blob,name:src.name||"фото."+src.type.split("/")[1],w:img.naturalWidth,h:img.naturalHeight,anim:true};
+    const base=src.name||"фото."+src.type.split("/")[1];
+    return{src,blob,turned:!!turn,name:naming==="done"?base.replace(/(\.[^.]*)?$/,"-готово$1"):base,w:img.naturalWidth,h:img.naturalHeight,anim:true};
   }
   let c=rotated(),enhanced=false;
   const from={w:c.width,h:c.height};
@@ -749,7 +760,7 @@ async function one(src,o){
   if(o.exact&&blob.size<o.max)blob=new Blob([blob,new Uint8Array(o.max-blob.size)],{type:blob.type});
   step(1);
   const ext={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif"}[blob.type]||"jpg";
-  const name=blob===src&&src.name?src.name:(src.name||"фото").replace(/\.[^.]*$/,"")+(naming==="done"?"-готово":"")+"."+ext;
+  const name=(src.name||"фото").replace(/\.[^.]*$/,"")+(naming==="done"?"-готово":"")+"."+ext;
   return{src,blob,name,from:enhanced?from:null,w:original?img.naturalWidth:c.width,h:original?img.naturalHeight:c.height,cut:big&&!original,grown:c.width>(turn%2?img.naturalHeight:img.naturalWidth),narrow:!original&&c.width<asked};
 }
 // улучшение считает чужой сервер (Hugging Face Space), поэтому телефон не нагружается
@@ -843,21 +854,24 @@ const run=async(list,keep=[])=>{
       if(naming==="num")res.name=`фото-${files.indexOf(list[i])+1}${(res.name.match(/\.[^.]*$/)||[""])[0]}`;
       let name=res.name;for(let n=2;used.has(name.toLowerCase());n++)name=res.name.replace(/(\.[^.]*)?$/,`-${n}$1`);
       used.add(name.toLowerCase());res.name=name;results.push(res);
-    }catch(e){if(o.enh&&stop)break;if(e.message.startsWith("ai:шаг"))retryList.push(list[i]);const why=e.message.startsWith("ai:")?e.message.slice(3):e.message==="open"?"формат не открывается":e.message==="limit"?"не влезает в лимит":e.message==="gif"?"анимация тяжелее лимита, а сжать её без потери движения нельзя":"не хватило памяти или сбой обработки";failed.push(`${list[i].name||`фото ${i+1}`} (${why})`)}
+    }catch(e){if(o.enh&&stop)break;if(e.message.startsWith("ai:шаг")){retryList.push(list[i]);continue}const why=e.message.startsWith("ai:")?e.message.slice(3):e.message==="open"?"формат не открывается":e.message==="limit"?"не влезает в лимит":e.message==="gif"?"анимация тяжелее лимита, а сжать её без потери движения нельзя":"не хватило памяти или сбой обработки";failed.push(`${list[i].name||`фото ${i+1}`} (${why})`)}
   }
-  const cancelled=o.enh&&stop,made=results.length-keep.length;
+  const cancelled=o.enh&&stop,made=results.length;
   if(o.enh)timing(false);
   results.sort((a,b)=>files.indexOf(a.src)-files.indexOf(b.src));
+  const busyCount=cancelled?0:retryList.length;
+  // после отмены можно доделать только то, что ещё не готово
+  if(cancelled)retryList=results.length?list.filter(f=>!results.some(r=>r.src===f)):[];
   say("Готовлю сравнение «до и после»…");
   $("pick").replaceChildren(...results.map((r,i)=>new Option(`${r.name}: ${size(r.blob.size)}`,i)));
   if(results.length){$("pick").hidden=$("zipall").hidden=$("gallery").hidden=results.length<2;try{await show(0)}catch(e){}}
   paint(1);while(seen<goal)await new Promise(r=>setTimeout(r,30));
   await new Promise(r=>setTimeout(r,200));
   const narrowed=results.filter(r=>r.narrow).length;
-  say((cancelled?"Улучшение отменено. ":"")+`Готово: ${made} из ${list.length}.`+(narrowed?` Ради лимита уменьшено разрешение, фото: ${narrowed}.`:"")+(failed.length?` Не получилось: ${failed.join(", ")}.`:""));
+  say((cancelled?"Улучшение отменено."+(made?` Готово: ${made} из ${keep.length+list.length}.`:""):`Готово: ${made} из ${keep.length+list.length}.`)+(narrowed?` Ради лимита уменьшено разрешение, фото: ${narrowed}.`:"")+(failed.length?` Не получилось: ${failed.join(", ")}.`:"")+(busyCount?` Сервер улучшения занят или нет связи. Не обработано фото: ${busyCount}. Попробуйте ещё раз чуть позже.`:""));
   busy(false);$("load").hidden=$("stop").hidden=true;
   $("retry").hidden=!retryList.length;
-  $("retry").textContent=retryList.length>1?`Повторить (${retryList.length})`:"Повторить";
+  $("retry").textContent=(cancelled?"Продолжить":"Повторить")+(retryList.length>1?` (${retryList.length})`:"");
   reveal();
 };
 async function show(i){
@@ -876,7 +890,7 @@ async function show(i){
   const less=Math.round((1-r.blob.size/r.src.size)*100);
   $("weight").textContent=`${size(r.src.size)} → ${size(r.blob.size)}`+(less>0?`, легче на ${less}%`:less<0?`, тяжелее на ${-less}%`:"")+(r.narrow?`. Ради лимита уменьшено до ${r.w}×${r.h}`:"");
   if(r.from)$("weight").textContent=`${size(r.src.size)} → ${size(r.blob.size)}. Размер: ${r.from.w}×${r.from.h} → ${r.w}×${r.h}`;
-  $("info").textContent=`Точный вес: ${r.blob.size.toLocaleString("ru")} байт. Размер: ${r.w}×${r.h}.`+(r.cut?` ${r.grown?"Увеличено не полностью":"Уменьшено"}: предел обработки 16 Мп.`:"")+(r.anim?" Анимация оставлена без изменений, чтобы не пропало движение.":"");
+  $("info").textContent=`Точный вес: ${r.blob.size.toLocaleString("ru")} байт. Размер: ${r.w}×${r.h}.`+(r.cut?` ${r.grown?"Увеличено не полностью":"Уменьшено"}: предел обработки 16 Мп.`:"")+(r.anim?" Анимация оставлена без изменений, чтобы не пропало движение.":"")+(r.turned?" Поворот к анимации не применяется.":"");
 }
 let pdfFile=null;
 // появление результата: карточка выезжает, вес пересчитывается, разделитель показывает, что его можно двигать
@@ -998,10 +1012,11 @@ async function makePdf(){
       blob=buildPdf(pages,set);
       if(!max||blob.size<=max)break;
     }
+    let moving=0;for(const f of files)if(await animated(f))moving++;
     const name=fileName();
     pdfFile={blob,name};
     paint(1);while(seen<goal)await new Promise(r=>setTimeout(r,30));
-    $("pdfInfo").textContent=`${name}: страниц ${pages.length}, ${size(blob.size)}.`;
+    $("pdfInfo").textContent=`${name}: страниц ${pages.length}, ${size(blob.size)}.`+(moving?` От анимаций в PDF остаётся один кадр (файлов: ${moving}).`:"");
     $("pdfOut").hidden=false;say(max&&blob.size>max?"PDF готов, но уложиться в лимит не получилось. Разделите картинки на несколько PDF.":"PDF готов.");
   }catch(e){say(e.message==="stop"?"Сборка PDF остановлена.":e.message==="open"&&files[i]?`Не получилось открыть «${files[i].name}». Уберите этот файл и соберите снова.`:"Не хватило памяти. Выберите качество ниже или меньше страниц.")}
   busy(false);$("load").hidden=$("stop").hidden=true;
