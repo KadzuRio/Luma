@@ -321,6 +321,9 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 .acts>#gallery,.acts>#save{flex-basis:100%}
 .acts>#gallery:not([hidden])~#save{flex-basis:40%}
 #reset{background:none;border:0;color:var(--mute);font-size:15px;margin:8px 0}
+.seg button,summary,label.row{min-height:44px}
+#thumbs figure{flex-basis:144px}
+.pair>button{padding-inline:6px;font-size:15px}
 </style>
 <script>
 (()=>{
@@ -462,7 +465,7 @@ const turns=new WeakMap();
 let files=[],results=[],img=null,turn=0,cur=0,shown=0,stop=false,cancel=null,retryList=[],outUrl="",beforeUrl="",tab="lim";
 const icon=d=>`<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 const downloads=window.claude?.use?window.claude.use("downloads"):Promise.resolve(undefined);
-const size=b=>b<1e6?Math.round(b/1e3)+"\u00a0КБ":(b/1e6).toFixed(2).replace(".",",")+"\u00a0МБ";
+const size=b=>b<999500?Math.round(b/1e3)+"\u00a0КБ":(b/1e6).toFixed(2).replace(".",",")+"\u00a0МБ";
 const say=t=>$("status").textContent=t;
 let label="";
 const stage=t=>{if(tab!=="enh")say(`${label}: ${t}`)};
@@ -572,7 +575,7 @@ async function thumbs(){
   const cards=files.map(f=>{
     const card=document.createElement("figure"),pic=new Image(),text=document.createElement("figcaption"),x=document.createElement("button");
     pic.alt=text.textContent=f.name||"Фото из буфера";x.innerHTML=icon("M6 6l12 12M18 6L6 18");x.setAttribute("aria-label",`Убрать ${pic.alt}`);
-    x.onclick=()=>{files=files.filter(a=>a!==f);leave(card);picked()};
+    x.onclick=()=>{const near=card.nextElementSibling||card.previousElementSibling;files=files.filter(a=>a!==f);leave(card);picked();(near?.querySelector("button")||$("file")).focus()};
     const arrows=document.createElement("div");
     for(const[sign,dir]of[[icon("M14.5 6l-6 6 6 6"),-1],[icon("M9.5 6l6 6-6 6"),1]]){
       const b=document.createElement("button");b.className="mv";b.innerHTML=sign;b.setAttribute("aria-label",dir<0?"Раньше":"Позже");
@@ -1073,6 +1076,11 @@ async function estimate(){
   else if(limited&&bytes>o.max)text=`Чтобы уложиться в ${size(o.max)}, фото сожмётся сильнее (без лимита около ${size(bytes)})`;
   out.textContent=text+(files.length>1?" (по первому фото)":"");
 }
+const human=m=>{
+  console.warn(m);
+  if(m.includes("«запуск»"))return m.replace(/^шаг «запуск»: /,"");
+  return m.includes("«загрузка")?"не удалось скачать нейросеть, проверьте интернет":"устройство не справилось, попробуйте фото поменьше";
+};
 const run=async(list,keep=[])=>{
   remember();
   const o=options();
@@ -1091,7 +1099,7 @@ const run=async(list,keep=[])=>{
       if(naming==="num")res.name=`фото-${files.indexOf(list[i])+1}${(res.name.match(/\.[^.]*$/)||[""])[0]}`;
       let name=res.name;for(let n=2;used.has(name.toLowerCase());n++)name=res.name.replace(/(\.[^.]*)?$/,`-${n}$1`);
       used.add(name.toLowerCase());res.name=name;results.push(res);
-    }catch(e){if(o.enh&&stop)break;const msg=String(e?.message);if(msg.startsWith("ai:шаг")){retryList.push(list[i]);lastError=msg.slice(3);continue}const why=msg.startsWith("ai:")?msg.slice(3):msg==="open"?"формат не открывается":msg==="limit"?"не влезает в лимит":msg==="gif"?"анимация тяжелее лимита, а сжать её без потери движения нельзя":"не хватило памяти или сбой обработки";failed.push(`${list[i].name||`фото ${i+1}`} (${why})`)}
+    }catch(e){if(o.enh&&stop)break;const msg=String(e?.message);if(msg.startsWith("ai:шаг")){retryList.push(list[i]);lastError=msg.slice(3);continue}const why=msg.startsWith("ai:")?msg.slice(3):msg==="open"?(isHeic(list[i])?"HEIC не открылся, проверьте интернет":"формат не открывается"):msg==="limit"?"не влезает в лимит":msg==="gif"?"анимация тяжелее лимита, а сжать её без потери движения нельзя":"не хватило памяти или сбой обработки";failed.push(`${list[i].name||`фото ${i+1}`} (${why})`)}
   }
   const cancelled=o.enh&&stop,made=results.length;
   if(o.enh)timing(false);
@@ -1107,7 +1115,7 @@ const run=async(list,keep=[])=>{
   const narrowed=results.filter(r=>r.narrow).length;
   const sum=f=>results.reduce((a,r)=>a+f(r),0);
   const total=results.length>1?` Всего: ${size(sum(r=>r.src.size))} → ${size(sum(r=>r.blob.size))}.`:"";
-  say((cancelled?"Улучшение отменено."+(made?` Готово: ${made} из ${keep.length+list.length}.`:""):`Готово: ${made} из ${keep.length+list.length}.`)+total+(narrowed?` Ради лимита уменьшено разрешение, фото: ${narrowed}.`:"")+(failed.length?` Не получилось: ${failed.join(", ")}.`:"")+(busyCount?` Не обработано фото: ${busyCount}. Причина: ${lastError}. Попробуйте ещё раз чуть позже.`:""));
+  say((cancelled?"Улучшение отменено."+(made?` Готово: ${made} из ${keep.length+list.length}.`:""):`Готово: ${made} из ${keep.length+list.length}.`)+total+(narrowed?` Ради лимита уменьшено разрешение, фото: ${narrowed}.`:"")+(failed.length?` Не получилось: ${failed.join(", ")}.`:"")+(busyCount?` Не обработано фото: ${busyCount}. Причина: ${human(lastError)}.`:""));
   busy(false);$("load").hidden=$("stop").hidden=true;
   $("retry").hidden=!retryList.length;
   $("retry").textContent=(cancelled?"Продолжить":"Повторить")+(retryList.length>1?` (${retryList.length})`:"");
