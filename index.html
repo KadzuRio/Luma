@@ -772,8 +772,27 @@ const MODEL=HUB+"realesr_general_x4v3_dn50.onnx"; // небольшая и бы�
 let engine=null,weights=null,gpuBroken=false;
 let loading=null;
 function loadAI(){return loading||=startAI().catch(e=>{loading=null;throw e})}
+// сеть посильнее (Real-ESRGAN x2plus, 67 МБ): только на компьютере с видеокартой
+const HQ="https://huggingface.co/tidus2102/Real-ESRGAN/resolve/main/Real-ESRGAN_x2plus.onnx";
+async function startHQ(){
+  let cache,res;
+  try{cache=await caches.open("luma-ai");res=await cache.match(HQ)}catch(e){}
+  if(!res){
+    res=await fetch(HQ,{credentials:"omit"});
+    if(!res.ok)throw new Error("сервер модели ответил "+res.status);
+    try{await cache.put(HQ,res.clone())}catch(e){}
+  }
+  const ort=await import(ORT+"ort.webgpu.min.mjs");ort.env.wasm.wasmPaths=ORT;
+  const run=await ort.InferenceSession.create(new Uint8Array(await res.arrayBuffer()),{executionProviders:["webgpu"]});
+  // пробный кусок: убеждаемся, что модель вообще работает на этой видеокарте
+  const probe=await run.run({[run.inputNames[0]]:new ort.Tensor("float32",new Float32Array(3*128*128),[1,3,128,128])});
+  if(probe[run.outputNames[0]].data.length!==3*256*256)throw new Error("неожиданный размер ответа");
+  return{ort,gpu:true,hq:true,run};
+}
 async function startAI(){
   if(engine)return engine;
+  if(!gpuBroken&&navigator.gpu&&!matchMedia("(pointer:coarse)").matches)
+    try{return engine=await startHQ()}catch(e){console.warn("сильная модель не запустилась, берём обычную",e)}
   const ort=await import(ORT+"ort.webgpu.min.mjs");
   ort.env.wasm.wasmPaths=ORT;ort.env.wasm.numThreads=1;
   if(!weights){
@@ -835,10 +854,10 @@ async function upscale(src,W,H,model,tick){
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){const a=((j*S*2+y)*W*2+i*S*2+x)*4,b=((j*S+(y>>1))*W+i*S+(x>>1))*4;out.set(src.subarray(b,b+4),a)}
       await tick(++done/(nx*ny));continue;
     }
-    const d=await infer(input),F=4*T;
+    const d=await infer(input),F=Math.round(Math.sqrt(d.length/3)),z=F/(2*T); // z: 2 у сети ×4, 1 у сети ×2
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-      const a=((j*S*2+y)*W*2+i*S*2+x)*4,b=(2*P+y)*2*F+(2*P+x)*2;
-      for(let k=0;k<3;k++){const o=k*F*F+b;out[a+k]=(d[o]+d[o+1]+d[o+F]+d[o+F+1])*63.75}
+      const a=((j*S*2+y)*W*2+i*S*2+x)*4,b=(2*P+y)*z*F+(2*P+x)*z;
+      for(let k=0;k<3;k++){const o=k*F*F+b;out[a+k]=z===2?(d[o]+d[o+1]+d[o+F]+d[o+F+1])*63.75:d[o]*255}
       out[a+3]=255;
     }
     await tick(++done/(nx*ny));
@@ -909,10 +928,11 @@ async function remote(blob){
     $("aiCount").textContent="Загружаю нейросеть…";
     let model=await Promise.race([loadAI(),aborted]);
     at="обработка на устройстве";
+    $("enhNote").textContent=model.hq?"Работает усиленная нейросеть.":"Работает обычная нейросеть.";
     const pic=await decode(blob);
     for(;;){
       // чем больше кадр идёт в нейросеть, тем больше настоящих деталей остаётся
-      const side=!model.gpu?800:matchMedia("(pointer:coarse)").matches?1280:1600;
+      const side=!model.gpu?800:model.hq||matchMedia("(pointer:coarse)").matches?1280:1600;
       const k=Math.min(1,side/Math.max(pic.naturalWidth,pic.naturalHeight));
       const c=draw(pic,pic.naturalWidth*k,pic.naturalHeight*k,true),W=c.width,H=c.height;aiInput=Math.max(W,H);
       const src=c.getContext("2d").getImageData(0,0,W,H).data;
