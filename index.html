@@ -346,6 +346,7 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 </details>
 </section>
 <p id="guess" aria-live="polite"></p>
+<div class="seg" id="speed" hidden><button type="button" data-v="fast" aria-pressed="true">Быстро</button><button type="button" data-v="max" aria-pressed="false">Максимум качества</button></div>
 <p id="enhNote" style="text-align:center;font-size:14px" hidden>Фото улучшается прямо на устройстве. В первый раз нужен интернет, чтобы скачать нейросеть.</p>
 <button id="go" disabled>Обработать фото</button>
 </fieldset>
@@ -480,7 +481,7 @@ function view(){
   mark();
   const pdf=tab==="pdf",enh=tab==="enh",n=files.length;
   press("kind",pdf?"comic":enh?"enh":"photo");
-  $("setBox").hidden=pdf||enh||!n;$("fineLim").hidden=tab==="none";$("go").hidden=!n;$("enhNote").hidden=!enh||!n;$("pdfBox").hidden=!pdf||!n;
+  $("setBox").hidden=pdf||enh||!n;$("fineLim").hidden=tab==="none";$("go").hidden=!n;$("enhNote").hidden=$("speed").hidden=!enh||!n;$("pdfBox").hidden=!pdf||!n;
   $("go").textContent=pdf?"Собрать PDF":enh?(n>1?`Улучшить все (${n})`:"Улучшить фото"):n>1?`Сжать все (${n})`:"Сжать фото";
   $("result").hidden=$("pdfOut").hidden=$("retry").hidden=true;
   guess();
@@ -722,7 +723,7 @@ async function one(src,o){
     const base=src.name||"фото."+src.type.split("/")[1];
     return{src,blob,turned:!!turn,name:naming==="done"?base.replace(/(\.[^.]*)?$/,"-готово$1"):base,w:img.naturalWidth,h:img.naturalHeight,anim:true};
   }
-  let c=rotated(),enhanced=false;
+  let c=rotated(),enhanced=false,source=null;
   const from={w:c.width,h:c.height};
   if(o.enh){
     if(src.type!=="image/jpeg"&&hasAlpha(c))throw new Error("ai:картинки с прозрачностью не улучшаются");
@@ -732,7 +733,7 @@ async function one(src,o){
       // отправляем копию без геометок, не больше 1600 пикселей
       const k=Math.min(1,1600/Math.max(c.width,c.height));
       const better=await remote(await blobOf(draw(c,c.width*k,c.height*k,true),"image/jpeg",.95));
-      img=await decode(better);turn=0;c=rotated();enhanced=true;
+      source=c;img=await decode(better);turn=0;c=rotated();enhanced=true;
     }catch(e){throw new Error("ai:"+(e?.message||e?.title||"ошибка сервиса"))}
   }
   // после улучшения фото не должно стать меньше, чем было
@@ -744,7 +745,7 @@ async function one(src,o){
   // не все браузеры (например, на iPhone) умеют сохранять WebP
   if(type==="image/webp"&&!canWebp)type=hasAlpha(c)?"image/png":"image/jpeg";
   c=draw(c,w,h,type==="image/jpeg");step(.1);
-  if(enhanced)sharpen(c);
+  if(enhanced)c=clarify(c,source,Math.max(source.width,source.height)>aiInput,{fast:1.2,mid:1,max:.7}[level()]);
   step(.15);
   stage("сжимаю и сохраняю");
   let blob;
@@ -766,9 +767,23 @@ async function one(src,o){
 }
 // улучшение идёт прямо на устройстве: Real-ESRGAN (BSD-3) через onnxruntime-web
 const ORT="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
-const MODEL="https://huggingface.co/openpixels-app/browser-models/resolve/main/realesr_general_x4v3_dn50.onnx";
+const HUB="https://huggingface.co/openpixels-app/browser-models/resolve/main/";
+const FAST=HUB+"realesr_general_x4v3_dn50.onnx",BEST=HUB+"realesrgan_x4plus_w16.onnx";
+let MODEL=FAST;
+// две кнопки: быстро, максимум или обе вместе (середина: большая нейросеть на уменьшенной копии)
+const on=v=>$("speed").querySelector(`[data-v=${v}]`).getAttribute("aria-pressed")==="true";
+const level=()=>on("max")?(on("fast")?"mid":"max"):"fast";
+$("speed").onclick=e=>{
+  const b=e.target.closest("button");if(!b)return;
+  const next=b.getAttribute("aria-pressed")!=="true";
+  if(!next&&!(on("fast")&&on("max")))return;
+  b.setAttribute("aria-pressed",next);stale();
+  $("enhNote").textContent={fast:"Быстрое улучшение прямо на устройстве.",mid:"Середина: лучше, чем «Быстро», но заметно дольше. Один раз скачается 34 МБ.",max:"Самое подробное улучшение. Может занять много минут. Один раз скачается 34 МБ."}[level()];
+};
 let engine=null,weights=null,gpuBroken=false;
 async function loadAI(signal){
+  const url=level()==="fast"?FAST:BEST;
+  if(url!==MODEL){MODEL=url;engine=weights=null;drop()}
   if(engine)return engine;
   const ort=await import(ORT+"ort.webgpu.min.mjs");
   ort.env.wasm.wasmPaths=ORT;ort.env.wasm.numThreads=1;
@@ -792,7 +807,7 @@ const JOB=`let ort,s;onmessage=async({data:m})=>{try{
 if(m.weights){ort=await import(m.url);ort.env.wasm.wasmPaths=m.path;ort.env.wasm.numThreads=1;s=await ort.InferenceSession.create(m.weights,{executionProviders:["wasm"]});postMessage({})}
 else{const got=await s.run({[s.inputNames[0]]:new ort.Tensor("float32",m.input,[1,3,128,128])}),d=got[s.outputNames[0]].data.slice();postMessage({d},[d.buffer])}
 }catch(e){postMessage({err:String(e.message||e)})}}`;
-const ask=(w,msg)=>new Promise((ok,no)=>{const t=setTimeout(()=>no(new Error("поток не отвечает")),60000);
+const ask=(w,msg)=>new Promise((ok,no)=>{const t=setTimeout(()=>no(new Error("поток не отвечает")),300000);
   w.onmessage=({data})=>{clearTimeout(t);data.err?no(new Error(data.err)):ok(data.d)};
   w.abort=()=>{clearTimeout(t);no(new Error("отменено"))};
   w.onerror=()=>{clearTimeout(t);no(new Error("поток не запустился"))};w.postMessage(msg)});
@@ -805,7 +820,7 @@ async function lanes(model){
     const made=[];
     try{
       const url=URL.createObjectURL(new Blob([JOB],{type:"text/javascript"}));
-      const n=Math.max(1,Math.min(3,(navigator.hardwareConcurrency||4)-2));
+      const n=Math.max(1,Math.min(MODEL===BEST?2:3,(navigator.hardwareConcurrency||4)-2));
       for(let i=0;i<n;i++)made.push(new Worker(url,{type:"module"}));
       await Promise.all(made.map(w=>ask(w,{weights,url:ORT+"ort.webgpu.min.mjs",path:ORT})));
       pool=made;
@@ -836,18 +851,33 @@ async function upscale(src,W,H,model,tick){
   await Promise.all((await lanes(model)).map(f=>work(f).catch(e=>{failed=true;throw e})));
   return out;
 }
-// умеренная чёткость: усиливаем только перепады яркости, мелкий шум не трогаем
-function sharpen(c,amount=.7){
-  const x=c.getContext("2d"),W=c.width,H=c.height,img=x.getImageData(0,0,W,H),d=img.data;
-  const R=Math.max(1,Math.round(Math.max(W,H)/1800)),Y=new Float32Array(W*H),T=new Float32Array(W*H),B=new Float32Array(W*H);
-  for(let i=0;i<W*H;i++)Y[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
-  const blur=(from,to,len,lines,step,jump)=>{for(let l=0;l<lines;l++){const o=l*jump;let sum=0;
-    for(let k=-R;k<=R;k++)sum+=from[o+Math.min(len-1,Math.max(0,k))*step];
-    for(let p=0;p<len;p++){to[o+p*step]=sum/(2*R+1);sum+=from[o+Math.min(len-1,p+R+1)*step]-from[o+Math.max(0,p-R)*step]}}};
-  blur(Y,T,W,H,1,W);blur(T,B,H,W,W,1);
-  for(let i=0;i<W*H;i++){const e=Y[i]-B[i];if(Math.abs(e)<2)continue;const add=Math.max(-24,Math.min(24,e*amount));for(let k=0;k<3;k++)d[i*4+k]+=add}
-  x.putImageData(img,0,0);
+// чёткость: к результату нейросети возвращаем настоящие детали оригинала (без зерна) и подчёркиваем контуры
+function clarify(c,source,keep,amount){
+  const W=c.width,H=c.height,out=canvas(W,H),to=out.getContext("2d"),from=c.getContext("2d");
+  const orig=keep?draw(source,W,H,true).getContext("2d"):null,R=Math.max(1,Math.round(Math.max(W,H)/1600)),M=R+1;
+  const luma=d=>{const y=new Float32Array(d.length/4);for(let i=0;i<y.length;i++)y[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];return y};
+  // разница пикселя со средним по соседям, то есть мелкие детали
+  const fine=(y,w,h)=>{const t=new Float32Array(y.length),b=new Float32Array(y.length);
+    const pass=(a,z,len,lines,step,jump)=>{for(let l=0;l<lines;l++){const o=l*jump;let sum=0;
+      for(let k=-R;k<=R;k++)sum+=a[o+Math.min(len-1,Math.max(0,k))*step];
+      for(let p=0;p<len;p++){z[o+p*step]=sum/(2*R+1);sum+=a[o+Math.min(len-1,p+R+1)*step]-a[o+Math.max(0,p-R)*step]}}};
+    pass(y,t,w,h,1,w);pass(t,b,h,w,w,1);for(let i=0;i<y.length;i++)b[i]=y[i]-b[i];return b};
+  // уровень зерна оцениваем по середине кадра
+  let noise=3;
+  if(orig){const s=Math.min(256,W,H),f=fine(luma(orig.getImageData((W-s)>>1,(H-s)>>1,s,s).data),s,s).map(Math.abs).sort();noise=Math.min(14,Math.max(3,1.6*f[f.length>>1]))}
+  const core=(v,t)=>v>t?v-t:v<-t?v+t:0;
+  for(let top=0;top<H;top+=256){ // полосами, чтобы телефону хватило памяти
+    const y0=Math.max(0,top-M),h=Math.min(H,top+256+M)-y0,img=from.getImageData(0,y0,W,h),d=img.data;
+    const a=fine(luma(d),W,h),o=orig?fine(luma(orig.getImageData(0,y0,W,h).data),W,h):null;
+    for(let i=0;i<a.length;i++){
+      const add=Math.max(-40,Math.min(40,amount*core(a[i],1)+(o?.9*core(o[i],noise):0)));
+      d[i*4]+=add;d[i*4+1]+=add;d[i*4+2]+=add;
+    }
+    to.putImageData(img,0,y0,0,top-y0,W,Math.min(256,H-top));
+  }
+  return out;
 }
+let aiInput=0;
 async function remote(blob){
   if(window.claude?.use)throw new Error("шаг «запуск»: на этой странице улучшение заблокировано, скачайте файл index.html и откройте его в браузере");
   let at="загрузка нейросети (нужен интернет)";
@@ -859,8 +889,8 @@ async function remote(blob){
     at="обработка на устройстве";
     const pic=await decode(blob);
     for(;;){
-      const k=Math.min(1,(model.gpu?960:640)/Math.max(pic.naturalWidth,pic.naturalHeight));
-      const c=draw(pic,pic.naturalWidth*k,pic.naturalHeight*k,true),W=c.width,H=c.height;
+      const k=Math.min(1,({fast:[1280,800],mid:[800,560],max:[1280,800]})[level()][model.gpu?0:1]/Math.max(pic.naturalWidth,pic.naturalHeight));
+      const c=draw(pic,pic.naturalWidth*k,pic.naturalHeight*k,true),W=c.width,H=c.height;aiInput=Math.max(W,H);
       const src=c.getContext("2d").getImageData(0,0,W,H).data;
       try{
         const out=await upscale(src,W,H,model,async p=>{
