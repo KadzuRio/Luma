@@ -95,7 +95,6 @@ h1 svg{color:var(--acc)}
 #kind:has([data-v=enh][aria-pressed=true])::before{transform:translateX(100%)}
 #kind:has([data-v=comic][aria-pressed=true])::before{transform:translateX(200%)}
 #kind button,#kind button[aria-pressed=true]{position:relative;background:none;border:0}
-#go:not(:disabled){position:sticky;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:2;box-shadow:0 4px 14px #0005}
 #weight{font:600 20px/1.35 Unbounded,system-ui,sans-serif;color:var(--ink);margin:0 0 10px}
 @media (prefers-reduced-motion:reduce){#kind::before{transition:none}}
 h1,button,.head,summary,#weight{text-wrap:balance}
@@ -287,9 +286,9 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 .spin{animation:turn .8s linear infinite}
 }
 /* низкий экран: кнопка не закрывает стрелки под фото */
-@media (max-height:740px){#go:not(:disabled){position:static}}
 /* узкий экран: подписи названий файлов не слипаются */
 #settings #naming button{white-space:normal;line-height:1.2}
+#kind button{flex:1 1 0;min-width:0;white-space:nowrap;padding-inline:2px;font-size:14px}
 </style>
 <script>
 (()=>{
@@ -331,7 +330,7 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 </details>
 </section>
 <section id="setBox" hidden>
-<div id="limBox"><span class="head">Лимит веса</span>
+<div><span class="head">Лимит веса</span>
 <div class="seg" id="quick"><button data-v="0">Нет</button><button data-v="1">1 МБ</button><button data-v="2">2 МБ</button><button data-v="5" aria-pressed="true">5 МБ</button><button data-v="10">10 МБ</button></div></div>
 <details><summary id="more2">Дополнительно</summary>
 <div id="fineLim">
@@ -346,7 +345,6 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 </details>
 </section>
 <p id="guess" aria-live="polite"></p>
-<p id="enhNote" style="text-align:center;font-size:14px" hidden>Фото улучшается прямо на устройстве. В первый раз нужен интернет, чтобы скачать нейросеть.</p>
 <button id="go" disabled>Обработать фото</button>
 </fieldset>
 <div id="load" hidden><strong id="pct" style="font:600 40px Unbounded,system-ui,sans-serif">0%</strong><progress id="prog" max="1" value="0"></progress></div>
@@ -480,8 +478,9 @@ function view(){
   mark();
   const pdf=tab==="pdf",enh=tab==="enh",n=files.length;
   press("kind",pdf?"comic":enh?"enh":"photo");
-  $("setBox").hidden=pdf||enh||!n;$("fineLim").hidden=tab==="none";$("go").hidden=!n;$("enhNote").hidden=!enh||!n;
-  if(enh&&n&&!window.claude?.use)loadAI().catch(()=>{}); // качаем нейросеть заранее, пока человек не нажал кнопку$("pdfBox").hidden=!pdf||!n;
+  $("setBox").hidden=pdf||enh||!n;$("fineLim").hidden=tab==="none";$("go").hidden=!n;
+  if(enh&&n&&!window.claude?.use)loadAI().catch(()=>{});
+  $("pdfBox").hidden=!pdf||!n;
   $("go").textContent=pdf?"Собрать PDF":enh?(n>1?`Улучшить все (${n})`:"Улучшить фото"):n>1?`Сжать все (${n})`:"Сжать фото";
   $("result").hidden=$("pdfOut").hidden=$("retry").hidden=true;
   guess();
@@ -734,7 +733,7 @@ async function one(src,o){
       const k=Math.min(1,1600/Math.max(c.width,c.height));
       const better=await remote(await blobOf(draw(c,c.width*k,c.height*k,true),"image/png"));
       source=c;img=await decode(better);turn=0;c=rotated();enhanced=true;
-    }catch(e){throw new Error("ai:"+(e?.message||e?.title||"ошибка сервиса"))}
+    }catch(e){throw new Error("ai:"+(e?.message||e?.title||"ошибка"))}
   }
   // после улучшения фото не должно стать меньше, чем было
   let w=want>0?want:enhanced?Math.max(c.width,from.w):c.width,h=w*c.height/c.width;
@@ -930,7 +929,6 @@ async function remote(blob){
     $("aiCount").textContent="Загружаю нейросеть…";
     let model=await Promise.race([loadAI(),aborted]);
     at="обработка на устройстве";
-    $("enhNote").textContent=model.hq?"Работает усиленная нейросеть.":"Работает обычная нейросеть.";
     const pic=await decode(blob);
     for(;;){
       // чем больше кадр идёт в нейросеть, тем больше настоящих деталей остаётся
@@ -1056,7 +1054,7 @@ async function show(i){
   const less=Math.round((1-r.blob.size/r.src.size)*100);
   $("weight").textContent=`${size(r.src.size)} → ${size(r.blob.size)}`+(less>0?`, легче на ${less}%`:less<0?`, тяжелее на ${-less}%`:"")+(r.narrow?`. Ради лимита уменьшено до ${r.w}×${r.h}`:"");
   if(r.from)$("weight").textContent=`${size(r.src.size)} → ${size(r.blob.size)}. Размер: ${r.from.w}×${r.from.h} → ${r.w}×${r.h}`;
-  $("info").textContent=`Точный вес: ${r.blob.size.toLocaleString("ru")} байт. Размер: ${r.w}×${r.h}.`+(r.cut?` ${r.grown?"Увеличено не полностью":"Уменьшено"}: предел обработки 16 Мп.`:"")+(r.anim?" Анимация оставлена без изменений, чтобы не пропало движение.":"")+(r.turned?" Поворот к анимации не применяется.":"");
+  $("info").textContent=r.from?(r.cut?"Увеличено не полностью: предел обработки 16 Мп.":""):`Точный вес: ${r.blob.size.toLocaleString("ru")} байт. Размер: ${r.w}×${r.h}.`+(r.cut?` ${r.grown?"Увеличено не полностью":"Уменьшено"}: предел обработки 16 Мп.`:"")+(r.anim?" Анимация оставлена без изменений, чтобы не пропало движение.":"")+(r.turned?" Поворот к анимации не применяется.":"");
 }
 let pdfFile=null;
 // появление результата: карточка выезжает, вес пересчитывается, разделитель показывает, что его можно двигать
