@@ -119,10 +119,8 @@ body,section,#theme,.seg button{transition:background-color .5s,color .5s,border
 }
 /* смена темы: вся страница мягко перетекает из старых цветов в новые */
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.45s;animation-timing-function:ease}
-.relang::view-transition-old(root){animation:langOut .22s ease-in both}
-.relang::view-transition-new(root){animation:langIn .4s ease-out .14s both}
-@keyframes langOut{to{opacity:0;filter:blur(8px);transform:translateY(-10px)}}
-@keyframes langIn{from{opacity:0;filter:blur(8px);transform:translateY(10px)}}
+html[lang=en] .cmp::before{content:"Before"}
+html[lang=en] .cmp::after{content:"After"}
 .flip body,.flip body *:not(#theme,#theme *){transition:none!important}
 /* визуал: видоискатель и спокойные переключатели */
 :root{--soft:color-mix(in srgb,var(--acc) 13%,var(--card));--track:color-mix(in srgb,var(--ink) 6%,var(--bg))}
@@ -1675,12 +1673,16 @@ for(const a of A)if(n.hasAttribute(a))set(n,a,n.getAttribute(a),v=>n.setAttribut
 const all=()=>{document.documentElement.lang=lang;walk(document.documentElement);window.LUMA_LANG=lang};
 new MutationObserver(l=>l.forEach(m=>m.type==="childList"?m.addedNodes.forEach(walk):walk(m.target))).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:A});
 const sel=document.getElementById("lang");sel.value=lang;
-sel.onchange=()=>{lang=sel.value;try{localStorage.setItem("luma-lang",lang)}catch(e){}const swap=()=>{
-const still=matchMedia("(prefers-reduced-motion: reduce)").matches,root=document.documentElement;
-if(still)return all();
-if(!document.startViewTransition){all();document.body.animate?.([{opacity:0},{opacity:1}],350);return}
-root.classList.add("flip","relang");
-document.startViewTransition(all).finished.finally(()=>root.classList.remove("flip","relang"));
+sel.onchange=()=>{lang=sel.value;try{localStorage.setItem("luma-lang",lang)}catch(e){}const swap=async()=>{
+if(matchMedia("(prefers-reduced-motion: reduce)").matches)return all();
+// размываются только буквы: фон, кнопки и сама страница стоят на месте
+const texts=[...document.querySelectorAll("body *")].filter(el=>!el.closest("h1,script,style,option,#sheet")&&el.getClientRects().length&&(el.nodeName==="SELECT"||[...el.childNodes].some(n=>n.nodeType===3&&n.data.trim())));
+const items=texts.map(el=>[el,getComputedStyle(el).color]);
+const frames=c=>[{color:c,textShadow:"0 0 0 transparent"},{color:"transparent",textShadow:`0 0 5px ${c}`,offset:.6},{color:"transparent",textShadow:"0 0 12px transparent"}];
+const out=items.map(([el,c])=>el.animate(frames(c),{duration:260,easing:"ease-in",fill:"forwards"}));
+await Promise.all(out.map(x=>x.finished.catch(()=>{})));
+all();
+items.forEach(([el,c],i)=>{el.animate(frames(c).reverse().map(({offset,...f},n)=>n===1?{...f,offset:.4}:f),{duration:340,easing:"ease-out"});out[i].cancel()});
 };
 setTimeout(swap,document.getElementById("sheet")?.open?270:0)};all();
 })();
