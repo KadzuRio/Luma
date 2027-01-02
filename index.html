@@ -324,6 +324,20 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 .seg button,summary,label.row{min-height:44px}
 #thumbs figure{flex-basis:144px}
 .pair>button{padding-inline:6px;font-size:15px}
+#thumbs .trim{right:auto;left:4px}
+#thumbs .trim.on{background:var(--acc);color:var(--on)}
+#cropper{width:min(520px,calc(100% - 20px));border:0;border-radius:20px;padding:12px;background:var(--card);color:var(--ink)}
+#cropper::backdrop{background:#000c}
+#stage{position:relative;display:flex;justify-content:center;overflow:hidden;touch-action:none;margin-bottom:12px}
+#cropper .pair>button{margin:0}
+#cropPic{display:block;max-width:100%;max-height:55vh}
+#frame{position:absolute;border:2px solid #fff;box-shadow:0 0 0 999px #0009;cursor:move}
+#frame i{position:absolute;right:0;bottom:0;width:44px;height:44px;border-radius:100% 0 0 0;background:#fffc;cursor:nwse-resize}
+#strip{display:flex;gap:8px;overflow-x:auto;padding:2px;margin-bottom:8px}
+#strip button{flex:0 0 60px;height:60px;padding:2px;background:none;border:2px solid transparent}
+#strip button[aria-pressed=true]{border-color:var(--acc)}
+#strip img{width:100%;height:100%;object-fit:cover;border-radius:6px;display:block}
+#boostBox{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 16px}#boostBox label{display:flex;gap:12px;align-items:center;justify-content:space-between;cursor:pointer;margin:0}#boostBox small{display:block;color:var(--mute);font-size:13px}#boost{flex:none;width:24px;height:24px;margin:0;accent-color:var(--acc)}
 </style>
 <script>
 (()=>{
@@ -369,6 +383,7 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 <section id="setBox" hidden>
 <div><span class="head">Лимит веса</span>
 <div class="seg" id="quick"><button data-v="0">Нет</button><button data-v="1">1 МБ</button><button data-v="2">2 МБ</button><button data-v="5" aria-pressed="true">5 МБ</button><button data-v="10">10 МБ</button></div></div>
+<label class="row">Готовый размер<select id="preset"><option value="">свой</option><option value="1600,1">для почты</option><option value="1080,2">для соцсетей</option><option value="2000,0.5">для документов</option></select></label>
 <details><summary id="more2">Дополнительно</summary>
 <div id="fineLim">
 <span class="head">Свой лимит</span>
@@ -382,6 +397,7 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 </details>
 </section>
 <p id="guess" aria-live="polite"></p>
+<div class="group" id="boostBox" hidden style="margin-bottom:12px"><label class="opt"><span>Сначала улучшить качество<small>Займёт больше времени. В первый раз скачается нейросеть.</small></span><input type="checkbox" id="boost"></label></div>
 <button id="go" disabled>Обработать фото</button>
 </fieldset>
 <div id="load" hidden><strong id="pct" style="font:600 40px Unbounded,system-ui,sans-serif">0%</strong><progress aria-label="Ход обработки" id="prog" max="1" value="0"></progress></div>
@@ -395,6 +411,7 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 <section id="pdfOut" hidden><p id="pdfInfo"></p><button id="pdfSave">Скачать PDF</button><button type="button" class="ghost" id="pdfShare" style="margin:10px 0 0" hidden>Поделиться PDF</button></section>
 <section id="result" hidden>
 <select id="pick" aria-label="Какое фото показать" style="width:100%;margin-bottom:10px" hidden></select>
+<div id="strip" hidden></div>
 <p id="weight"></p>
 <div class="view" id="view"><div class="cmp" id="cmp"><img id="after" alt="После обработки"><img id="before" class="before" alt="До обработки"><i id="bar"></i></div></div>
 <label class="slidebox">До / после<input type="range" id="slide" max="100" value="50"></label>
@@ -406,9 +423,15 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 <button class="ghost" id="zipall" style="margin-top:10px" hidden>Скачать всё (ZIP)</button></div>
 </section>
 </main>
+<dialog id="cropper" aria-label="Обрезка фото">
+<div class="seg" id="ratios"><button type="button" data-v="0">Свободно</button><button type="button" data-v="1">1:1</button><button type="button" data-v="0.8">4:5</button><button type="button" data-v="0.7778">35×45</button><button type="button" data-v="1.7778">16:9</button></div>
+<div id="stage"><canvas id="cropPic"></canvas><div id="frame"><i></i></div></div>
+<div class="pair"><button type="button" class="ghost" id="cropNo">Отмена</button><button type="button" class="ghost" id="cropAll">Всё фото</button><button type="button" id="cropOk">Обрезать</button></div>
+</dialog>
 <dialog id="settings" aria-labelledby="setTitle">
 <button type="button" id="setX" aria-label="Закрыть без сохранения"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
 <h2 id="setTitle">Настройки</h2>
+<div class="group"><label class="opt"><span>Язык / Language</span><select id="lang" class="sel"><option value="ru">Русский</option><option value="en">English</option></select></label></div>
 <h3>Обработка</h3>
 <div class="group"><label class="opt"><span>Обрабатывать сразу<small>Сжатие сразу после выбора фото</small></span><input type="checkbox" id="autoRun"></label></div>
 <h3>Сохранение</h3>
@@ -435,8 +458,11 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 <p>Откройте «Улучшить», выберите фото и нажмите «Улучшить фото».</p>
 <b>PDF</b>
 <p>Откройте «Собрать PDF», расставьте фото по порядку и нажмите «Собрать PDF».</p>
+<b>Установка</b>
+<p>В меню браузера выберите «Установить» или «На экран „Домой“».</p>
 <b>Полезно знать</b>
 <ul><li>Геометки из обработанных фото удаляются.</li><li>Анимации остаются без изменений, вместе с их данными.</li><li>Очень большие снимки уменьшаются до 16 Мп.</li></ul></div></details>
+<button type="button" class="ghost" id="install" hidden>Установить приложение</button>
 <button type="button" class="ghost" id="reset">Сбросить настройки</button>
 <button type="button" id="setClose">Готово</button>
 </dialog>
@@ -461,7 +487,8 @@ body.working #aiLoad *::after{animation-play-state:running!important}
 <script>
 if(typeof document!="undefined"){
 const $=id=>document.getElementById(id);
-const turns=new WeakMap();
+const turns=new WeakMap(),crops=new WeakMap();
+let box=null,edit=null;
 let files=[],results=[],img=null,turn=0,cur=0,shown=0,stop=false,cancel=null,retryList=[],outUrl="",beforeUrl="",tab="lim";
 const icon=d=>`<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
 const downloads=window.claude?.use?window.claude.use("downloads"):Promise.resolve(undefined);
@@ -520,8 +547,8 @@ function view(){
   mark();
   const pdf=tab==="pdf",enh=tab==="enh",n=files.length;
   press("kind",pdf?"comic":enh?"enh":"photo");
-  $("setBox").hidden=pdf||enh||!n;$("fineLim").hidden=tab==="none";$("go").hidden=!n;
-  if(enh&&n&&!window.claude?.use)loadAI().catch(()=>{});
+  $("setBox").hidden=pdf||enh||!n;$("fineLim").hidden=tab==="none";$("go").hidden=!n;$("boostBox").hidden=enh||!n;
+  if((enh||$("boost").checked)&&n&&!window.claude?.use)loadAI().catch(()=>{});
   $("pdfBox").hidden=!pdf||!n;
   $("go").textContent=pdf?"Собрать PDF":enh?(n>1?`Улучшить все (${n})`:"Улучшить фото"):n>1?`Сжать все (${n})`:"Сжать фото";
   $("result").hidden=$("pdfOut").hidden=$("retry").hidden=true;
@@ -529,8 +556,15 @@ function view(){
 }
 function retab(){tab=photoTab=isOn("quick","0")?"lim":"none";view();remember()}
 seg("kind",v=>{tab=v==="comic"?"pdf":v==="enh"?"enh":photoTab;say("");smooth(view);remember()});
-seg("quick",v=>{if(v!=="0"){$("mb").value=v;$("unit").value="1000000"}retab()});
-$("mb").oninput=$("unit").onchange=()=>{press("quick","");retab()};
+const unpreset=()=>{if(!$("preset").value)return;$("preset").value=$("width").value="";$("fmt").value="auto"};
+$("preset").onchange=()=>{
+  const[w,mb]=$("preset").value.split(",");
+  if(!w){$("width").value="";$("fmt").value="auto";view();return}
+  $("width").value=w;$("mb").value=mb;$("unit").value="1000000";$("fmt").value="image/jpeg";press("quick",mb);retab();
+};
+$("width").addEventListener("input",()=>$("preset").value="");
+seg("quick",v=>{unpreset();if(v!=="0"){$("mb").value=v;$("unit").value="1000000"}retab()});
+$("mb").oninput=$("unit").onchange=()=>{unpreset();press("quick","");retab()};
 const decode=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();
   i.onload=()=>{URL.revokeObjectURL(u);ok(i)};i.onerror=()=>{URL.revokeObjectURL(u);no(new Error("open"))};i.src=u});
 const isHeic=f=>/hei[cf]/i.test(f.type||"")||/\.hei[cf]$/i.test(f.name||"");
@@ -560,6 +594,7 @@ function picked(){
 let drawing=0;
 const appeared=new WeakSet(),calm=matchMedia("(prefers-reduced-motion: reduce)");
 function leave(card){
+  card.dataset.gone=1;
   if(calm.matches||!card.animate){card.remove();return}
   card.style.pointerEvents="none";card.style.overflow="hidden";
   const w=card.offsetWidth+"px";
@@ -582,7 +617,8 @@ async function thumbs(){
       b.onclick=()=>{
         const i=files.indexOf(f),j=i+dir;if(j<0||j>=files.length)return;
         [files[i],files[j]]=[files[j],files[i]];
-        const other=dir<0?card.previousElementSibling:card.nextElementSibling;
+        const near=el=>dir<0?el.previousElementSibling:el.nextElementSibling;
+        let other=near(card);while(other.dataset.gone)other=near(other);
         const from=[card.offsetLeft,other.offsetLeft];
         dir<0?other.before(card):other.after(card);
         if(!calm.matches)[card,other].forEach((el,n)=>{
@@ -597,11 +633,13 @@ async function thumbs(){
     }
     const rot=document.createElement("button");rot.className="mv";rot.innerHTML=icon("M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4");rot.setAttribute("aria-label","Повернуть");
     const tilt=()=>pic.style.transform=`rotate(${(turns.get(f)||0)*90}deg)`;
-    rot.onclick=()=>{turns.set(f,((turns.get(f)||0)+1)%4);tilt();
+    rot.onclick=()=>{turns.set(f,((turns.get(f)||0)+1)%4);tilt();const q=crops.get(f);if(q)crops.set(f,{x:1-q.y-q.h,y:q.x,w:q.h,h:q.w});
       const a=turns.get(f)*90;
       if(!calm.matches)pic.animate?.([{transform:`rotate(${a-90}deg)`},{transform:`rotate(${a}deg)`}],{duration:300,easing:"ease-out"});results=[];$("result").hidden=$("pdfOut").hidden=$("retry").hidden=true};
     arrows.insertBefore(rot,arrows.lastChild);tilt();
-    card.append(pic,x,text,arrows);
+    const trim=document.createElement("button");trim.className="trim"+(crops.has(f)?" on":"");trim.innerHTML=icon("M7 3v14h14M3 7h14v14");trim.setAttribute("aria-label",`Обрезать ${pic.alt}`);
+    trim.onclick=()=>openCrop(f,trim).catch(()=>say("Не удалось открыть фото для обрезки."));
+    card.append(pic,x,trim,text,arrows);
     pic.draggable=false;card.draggable=matchMedia("(pointer:fine)").matches;
     card.ondragstart=e=>{dragged={f,card};e.dataTransfer.setData("text/plain","")};
     card.ondragend=()=>dragged=null;
@@ -649,6 +687,39 @@ const shareable=(blob,name)=>!!navigator.canShare?.({files:[asFile(blob,name)]})
 const share=(blob,name)=>navigator.share({files:[asFile(blob,name)]}).then(()=>true,e=>{if(e.name!=="AbortError")say("Не получилось поделиться. Скачайте файл.");return false});
 $("share").onclick=()=>share(results[cur].blob,results[cur].name);
 $("pdfShare").onclick=async()=>{if(await share(pdfFile.blob,pdfFile.name))released()};
+const place=()=>{const c=$("cropPic"),b=edit.b;Object.assign($("frame").style,{left:c.offsetLeft+b.x*c.offsetWidth+"px",top:c.offsetTop+b.y*c.offsetHeight+"px",width:b.w*c.offsetWidth+"px",height:b.h*c.offsetHeight+"px"})};
+async function openCrop(f,btn){
+  const pic=await open(f),t=turns.get(f)||0,k=Math.min(1,900/Math.max(pic.naturalWidth,pic.naturalHeight)),w=Math.round(pic.naturalWidth*k),h=Math.round(pic.naturalHeight*k),c=$("cropPic");
+  c.width=t%2?h:w;c.height=t%2?w:h;
+  const x=c.getContext("2d");x.translate(c.width/2,c.height/2);x.rotate(t*Math.PI/2);x.drawImage(pic,-w/2,-h/2,w,h);
+  edit={f,btn,b:{...(crops.get(f)||{x:0,y:0,w:1,h:1})},ratio:0};
+  press("ratios","0");$("cropper").showModal();place();
+}
+seg("ratios",v=>{
+  edit.ratio=+v;
+  if(edit.ratio){const A=$("cropPic").width/$("cropPic").height,w=Math.min(1,edit.ratio/A),h=w*A/edit.ratio;edit.b={x:(1-w)/2,y:(1-h)/2,w,h};place()}
+});
+$("frame").onpointerdown=e=>{
+  e.preventDefault();
+  const c=$("cropPic"),grow=e.target!==$("frame"),from={...edit.b},sx=e.clientX,sy=e.clientY;
+  $("frame").setPointerCapture(e.pointerId);
+  $("frame").onpointermove=m=>{
+    const dx=(m.clientX-sx)/c.offsetWidth,dy=(m.clientY-sy)/c.offsetHeight,b=edit.b;
+    if(grow){
+      let w=Math.max(.1,Math.min(1-from.x,from.w+dx)),h=Math.max(.1,Math.min(1-from.y,from.h+dy));
+      if(edit.ratio){const q=c.width/c.height/edit.ratio;w=Math.min(w,(1-from.y)/q);h=w*q}
+      b.w=w;b.h=h;
+    }else{b.x=Math.max(0,Math.min(1-b.w,from.x+dx));b.y=Math.max(0,Math.min(1-b.h,from.y+dy))}
+    place();
+  };
+};
+$("frame").onpointerup=$("frame").onpointercancel=()=>$("frame").onpointermove=null;
+$("cropNo").onclick=()=>$("cropper").close();
+$("cropAll").onclick=()=>{edit.b={x:0,y:0,w:1,h:1};edit.ratio=0;press("ratios","0");place()};
+$("cropOk").onclick=()=>{
+  const{f,b,btn}=edit;b.w<.999||b.h<.999?crops.set(f,b):crops.delete(f);btn.classList.toggle("on",crops.has(f));
+  results=[];$("result").hidden=$("pdfOut").hidden=$("retry").hidden=true;$("cropper").close();guess();
+};
 $("more").onclick=()=>$("add").click();
 $("add").onchange=e=>{load(e.target.files,true);e.target.value=""};
 function canvas(w,h){const c=document.createElement("canvas");c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c}
@@ -658,9 +729,9 @@ function draw(source,w,h,white){
   x.drawImage(source,0,0,c.width,c.height);return c;
 }
 function rotated(){
-  const W=img.naturalWidth,H=img.naturalHeight,r=Math.min(1,Math.sqrt(16e6/(W*H))),w=Math.round(W*r),h=Math.round(H*r);
-  const c=canvas(turn%2?h:w,turn%2?w:h),x=c.getContext("2d");
-  x.translate(c.width/2,c.height/2);x.rotate(turn*Math.PI/2);x.drawImage(img,-w/2,-h/2,w,h);return c;
+  const W=img.naturalWidth,H=img.naturalHeight,b=box||{x:0,y:0,w:1,h:1},r=Math.min(1,Math.sqrt(16e6/(W*H*b.w*b.h))),w=Math.round(W*r),h=Math.round(H*r),fw=turn%2?h:w,fh=turn%2?w:h;
+  const c=canvas(fw*b.w,fh*b.h),x=c.getContext("2d");
+  x.translate(fw/2-fw*b.x,fh/2-fh*b.y);x.rotate(turn*Math.PI/2);x.drawImage(img,-w/2,-h/2,w,h);return c;
 }
 const blobOf=(c,type,q)=>new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error("blob")),type,q));
 // каждая реальная попытка сжатия двигает проценты к концу
@@ -751,7 +822,7 @@ $("reset").onclick=()=>{
   choose("");sync("#2b46d9");setDate(true);setAuto(false);setNaming("done");
   colorWas="";was=[true,false,"done"];
   press("quick","5");
-  $("mb").value=5;$("unit").value="1000000";$("fmt").value="auto";$("width").value="";$("exact").checked=false;
+  $("mb").value=5;$("unit").value="1000000";$("fmt").value="auto";$("width").value=$("preset").value="";$("exact").checked=false;
   tab=photoTab="lim";
   // параметры PDF тоже настройки; название и номер не трогаем
   for(const[id,v]of[["page","img"],["pq","orig"],["orient","auto"],["margin","0"],["fill","fit"],["side","0"],["pmax",""]])$(id).value=v;
@@ -788,18 +859,19 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&$("all").
 addEventListener("beforeunload",e=>{if($("all").disabled)e.preventDefault()});
 const busy=v=>{if(v)setTimeout(awake);else{wake?.release().catch(()=>{});wake=null}document.body.classList.toggle("working",v);$("all").disabled=v;[...$("kind").children].forEach(b=>b.disabled=v)};
 async function one(src,o){
-  const{lim,max,want}=o;
-  stage("открываю");img=await open(src);turn=turns.get(src)||0;step(.05);
+  const{lim,max,want}=o;let boost=o.enh;
+  stage("открываю");img=await open(src);turn=turns.get(src)||0;box=crops.get(src)||null;step(.05);
   if(await animated(src)){
-    if(o.enh)throw new Error("ai:анимацию улучшить нельзя");
+    if(o.enh&&!o.soft)throw new Error("ai:анимацию улучшить нельзя");
     if(lim&&src.size>max)throw new Error("gif");
     const blob=o.exact&&src.size<max?new Blob([src,new Uint8Array(max-src.size)],{type:src.type}):src;
     const base=src.name||"фото."+src.type.split("/")[1];
-    return{src,blob,turned:!!turn,name:naming==="done"?base.replace(/(\.[^.]*)?$/,"-готово$1"):base,w:img.naturalWidth,h:img.naturalHeight,anim:true};
+    return{src,blob,turned:!!(turn||box),name:naming==="done"?base.replace(/(\.[^.]*)?$/,(window.LUMA_LANG==="en"?"-done$1":"-готово$1")):base,w:img.naturalWidth,h:img.naturalHeight,anim:true};
   }
   let c=rotated(),enhanced=false,source=null;
   const from={w:c.width,h:c.height};
-  if(o.enh){
+  if(boost&&o.soft&&src.type!=="image/jpeg"&&hasAlpha(c))boost=false;
+  if(boost){
     if(src.type!=="image/jpeg"&&hasAlpha(c))throw new Error("ai:картинки с прозрачностью не улучшаются");
     const small=Math.min(1,600/Math.max(c.width,c.height));
     $("aiPic").src=draw(c,c.width*small,c.height*small,true).toDataURL("image/jpeg",.85);
@@ -807,15 +879,15 @@ async function one(src,o){
       // отправляем копию без геометок, не больше 1600 пикселей
       const k=Math.min(1,1600/Math.max(c.width,c.height));
       const better=await remote(await blobOf(draw(c,c.width*k,c.height*k,true),"image/png"));
-      source=c;img=await decode(better);turn=0;c=rotated();enhanced=true;
+      source=c;img=await decode(better);turn=0;box=null;c=rotated();enhanced=true;
     }catch(e){throw new Error("ai:"+(e?.message||e?.title||"ошибка"))}
   }
   // после улучшения фото не должно стать меньше, чем было
-  let w=want>0?want:enhanced?Math.max(c.width,from.w):c.width,h=w*c.height/c.width;
+  let w=want>0?(o.cap?Math.min(want,c.width):want):enhanced?Math.max(c.width,from.w):c.width,h=w*c.height/c.width;
   const r=Math.min(1,Math.sqrt(16e6/(w*h)));w*=r;h*=r;
-  const big=r<1||(!(want>0)&&img.naturalWidth*img.naturalHeight>16e6);
+  const big=r<1||(!(want>0)&&img.naturalWidth*img.naturalHeight*(box?box.w*box.h:1)>16e6);
   let type=o.fmt==="auto"?(src.type!=="image/jpeg"&&hasAlpha(c)?"image/webp":"image/jpeg"):o.fmt;
-  const resized=want>0||turn;
+  const resized=want>0||turn||box;
   // не все браузеры (например, на iPhone) умеют сохранять WebP
   if(type==="image/webp"&&!canWebp)type=hasAlpha(c)?"image/png":"image/jpeg";
   c=draw(c,w,h,type==="image/jpeg");step(.1);
@@ -848,11 +920,15 @@ let loading=null;
 function loadAI(){return loading||=startAI().catch(e=>{loading=null;throw e})}
 // сеть посильнее (Real-ESRGAN x2plus, 67 МБ): только на компьютере с видеокартой
 const HQ="https://huggingface.co/tidus2102/Real-ESRGAN/resolve/main/Real-ESRGAN_x2plus.onnx";
+const grab=async url=>{
+  try{const own=await fetch("models/"+url.split("/").pop());if(own.ok&&!own.headers.get("content-type")?.includes("html"))return own}catch(e){}
+  return fetch(url,{credentials:"omit"});
+};
 async function startHQ(){
   let cache,res;
   try{cache=await caches.open("luma-ai");res=await cache.match(HQ)}catch(e){}
   if(!res){
-    res=await fetch(HQ,{credentials:"omit"});
+    res=await grab(HQ);
     if(!res.ok)throw new Error("сервер модели ответил "+res.status);
     try{await cache.put(HQ,res.clone())}catch(e){}
   }
@@ -875,7 +951,7 @@ async function startAI(){
     let cache,res;
     try{cache=await caches.open("luma-ai");res=await cache.match(MODEL)}catch(e){}
     if(!res){
-      res=await fetch(MODEL,{credentials:"omit"});
+      res=await grab(MODEL);
       if(!res.ok)throw new Error("сервер модели ответил "+res.status);
       try{await cache.put(MODEL,res.clone())}catch(e){}
     }
@@ -1041,23 +1117,25 @@ async function remote(blob){
 function options(){
   if(tab==="enh")return{enh:true,lim:false,max:Infinity,exact:false,want:0,fmt:"auto"};
   const lim=tab!=="none";
-  return {enh:false,lim,max:lim?Math.round(parseFloat($("mb").value)*$("unit").value):Infinity,exact:lim&&$("exact").checked,want:+$("width").value,fmt:$("fmt").value};
+  const b=$("boost").checked;
+  return {enh:b,soft:b,lim,max:lim?Math.round(parseFloat($("mb").value)*$("unit").value):Infinity,exact:lim&&$("exact").checked,want:+$("width").value,cap:!!$("preset").value,fmt:$("fmt").value};
 }
 function guess(){clearTimeout(guess.timer);guess.timer=setTimeout(()=>estimate().catch(()=>{$("guess").textContent=""}),400)}
 // пробуем четыре кусочка в итоговом масштабе и пересчитываем вес на весь кадр
 let preview={};
 async function estimate(){
   const ticket=guess.ticket=(guess.ticket||0)+1,out=$("guess"),f=files[0];
-  if(!f||tab==="pdf"||tab==="enh"||$("all").disabled){out.textContent="";return}
+  if(!f||tab==="pdf"||tab==="enh"||$("boost").checked||$("all").disabled){out.textContent="";return}
   out.textContent="Считаю прогноз веса…";
   const o=options(),pic=preview.f===f?preview.pic:await open(f),moving=await animated(f);
   preview={f,pic};
   if(ticket!==guess.ticket)return;
   if(moving){out.textContent=`Анимация останется без изменений: ${size(o.exact&&f.size<o.max?o.max:f.size)}`+(files.length>1?" (по первому фото)":"");return}
-  const side=(turns.get(f)||0)%2,W=side?pic.naturalHeight:pic.naturalWidth,H=side?pic.naturalWidth:pic.naturalHeight;
-  let w=o.want>0?o.want:W*Math.min(1,Math.sqrt(16e6/(W*H))),h=w*H/W;
+  const side=(turns.get(f)||0)%2,W=side?pic.naturalHeight:pic.naturalWidth,H=side?pic.naturalWidth:pic.naturalHeight,cb=crops.get(f);
+  const cw=W*(cb?.w??1),ch=H*(cb?.h??1);
+  let w=o.want>0?(o.cap?Math.min(o.want,cw):o.want):W*Math.min(1,Math.sqrt(16e6/(W*ch))),h=w*ch/cw;
   const r=Math.min(1,Math.sqrt(16e6/(w*h)));w*=r;h*=r;
-  const k=w/W,tw=Math.max(1,Math.round(Math.min(384,w/2))),th=Math.max(1,Math.round(Math.min(384,h/2)));
+  const k=w/cw,tw=Math.max(1,Math.round(Math.min(384,w/2))),th=Math.max(1,Math.round(Math.min(384,h/2)));
   const c=canvas(tw*2,th*2),x=c.getContext("2d");
   x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality="high";
   for(const[i,j]of[[0,0],[1,0],[0,1],[1,1]]){
@@ -1072,9 +1150,13 @@ async function estimate(){
   const limited=o.lim&&o.max>=2e4;
   let text=`Примерный вес после обработки: ${size(bytes)}`;
   if(limited&&o.exact)text=`Вес после обработки: ${size(o.max)}`;
-  else if(!o.want&&!side&&o.fmt==="auto"&&f.type==="image/jpeg"&&f.size<=o.max-80)text=`Вес почти не изменится: ${size(f.size)}`;
+  else if(!o.want&&!side&&!cb&&o.fmt==="auto"&&f.type==="image/jpeg"&&f.size<=o.max-80)text=`Вес почти не изменится: ${size(f.size)}`;
   else if(limited&&bytes>o.max)text=`Чтобы уложиться в ${size(o.max)}, фото сожмётся сильнее (без лимита около ${size(bytes)})`;
-  out.textContent=text+(files.length>1?" (по первому фото)":"");
+  if(files.length>1){
+    const one=text.startsWith("Вес почти")?f.size:bytes;
+    text=`Все фото после обработки: примерно ${size(files.reduce((a,x)=>a+(limited&&o.exact?o.max:Math.min(o.max,x.size*one/f.size)),0))}`;
+  }
+  out.textContent=text;
 }
 const human=m=>{
   console.warn(m);
@@ -1096,7 +1178,7 @@ const run=async(list,keep=[])=>{
     await new Promise(r=>setTimeout(r,30));
     try{
       const res=await one(list[i],o);
-      if(naming==="num")res.name=`фото-${files.indexOf(list[i])+1}${(res.name.match(/\.[^.]*$/)||[""])[0]}`;
+      if(naming==="num")res.name=`${window.LUMA_LANG==="en"?"photo":"фото"}-${files.indexOf(list[i])+1}${(res.name.match(/\.[^.]*$/)||[""])[0]}`;
       let name=res.name;for(let n=2;used.has(name.toLowerCase());n++)name=res.name.replace(/(\.[^.]*)?$/,`-${n}$1`);
       used.add(name.toLowerCase());res.name=name;results.push(res);
     }catch(e){if(o.enh&&stop)break;const msg=String(e?.message);if(msg.startsWith("ai:шаг")){retryList.push(list[i]);lastError=msg.slice(3);continue}const why=msg.startsWith("ai:")?msg.slice(3):msg==="open"?(isHeic(list[i])?"HEIC не открылся, проверьте интернет":"формат не открывается"):msg==="limit"?"не влезает в лимит":msg==="gif"?"анимация тяжелее лимита, а сжать её без потери движения нельзя":"не хватило памяти или сбой обработки";failed.push(`${list[i].name||`фото ${i+1}`} (${why})`)}
@@ -1109,7 +1191,11 @@ const run=async(list,keep=[])=>{
   if(cancelled)retryList=results.length?list.filter(f=>!results.some(r=>r.src===f)):[];
   say("Готовлю сравнение «до и после»…");
   $("pick").replaceChildren(...results.map((r,i)=>new Option(`${r.name}: ${size(r.blob.size)}`,i)));
-  if(results.length){$("pick").hidden=$("zipall").hidden=$("gallery").hidden=results.length<2;try{await show(0)}catch(e){}}
+  if(results.length){$("strip").hidden=$("zipall").hidden=$("gallery").hidden=results.length<2;$("strip").replaceChildren(...results.map((r,i)=>{
+    const b=document.createElement("button"),m=new Image();b.type="button";m.decoding="async";m.alt=b.title=r.name;
+    m.onload=()=>URL.revokeObjectURL(m.src);m.src=URL.createObjectURL(r.blob);b.append(m);
+    b.onclick=()=>{halt();show(i).catch(()=>say("Не удалось показать фото."))};return b}));
+    try{await show(0)}catch(e){}}
   paint(1);while(seen<goal)await new Promise(r=>setTimeout(r,30));
   await new Promise(r=>setTimeout(r,200));
   const narrowed=results.filter(r=>r.narrow).length;
@@ -1123,9 +1209,10 @@ const run=async(list,keep=[])=>{
 };
 async function show(i){
   const r=results[i],ticket=++shown;cur=i;
+  [...$("strip").children].forEach((b,n)=>b.setAttribute("aria-pressed",n===i));
   const pic=await open(r.src);
   if(ticket!==shown)return;
-  img=pic;turn=turns.get(r.src)||0;
+  img=pic;turn=turns.get(r.src)||0;box=crops.get(r.src)||null;
   let c=rotated();const k=Math.min(1,2400/Math.max(c.width,c.height));
   c=draw(c,c.width*k,c.height*k);
   const before=await blobOf(c,hasAlpha(c)?"image/png":"image/jpeg",.92);
@@ -1138,7 +1225,7 @@ async function show(i){
   const less=Math.round((1-r.blob.size/r.src.size)*100);
   $("weight").textContent=`${size(r.src.size)} → ${size(r.blob.size)}`+(less>0?`, легче на ${less}%`:less<0?`, тяжелее на ${-less}%`:"")+(r.narrow?`. Ради лимита уменьшено до ${r.w}×${r.h}`:"");
   if(r.from)$("weight").textContent=`${size(r.src.size)} → ${size(r.blob.size)}. Размер: ${r.from.w}×${r.from.h} → ${r.w}×${r.h}`;
-  $("info").textContent=r.from?(r.cut?"Увеличено не полностью: предел обработки 16 Мп.":""):`Точный вес: ${r.blob.size.toLocaleString("ru")} байт. Размер: ${r.w}×${r.h}.`+(r.cut?` ${r.grown?"Увеличено не полностью":"Уменьшено"}: предел обработки 16 Мп.`:"")+(r.anim?" Анимация оставлена без изменений, чтобы не пропало движение.":"")+(r.turned?" Поворот к анимации не применяется.":"");
+  $("info").textContent=r.from?(r.cut?"Увеличено не полностью: предел обработки 16 Мп.":""):`Точный вес: ${r.blob.size.toLocaleString("ru")} байт. Размер: ${r.w}×${r.h}.`+(r.cut?` ${r.grown?"Увеличено не полностью":"Уменьшено"}: предел обработки 16 Мп.`:"")+(r.anim?" Анимация оставлена без изменений, чтобы не пропало движение.":"")+(r.turned?" Поворот и обрезка к анимации не применяются.":"");
 }
 let pdfFile=null;
 // появление результата: карточка выезжает, вес пересчитывается, разделитель показывает, что его можно двигать
@@ -1212,10 +1299,10 @@ async function safeOriginal(f){
   return /eXIf|tEXt|zTXt|iTXt|EXIF|XMP /.test(t)?null:f;
 }
 async function pdfPage(f,pq,side,lossless,scale=1){
-  img=await open(f);turn=turns.get(f)||0;
-  const W=img.naturalWidth,H=img.naturalHeight,k=(side?Math.min(1,side/Math.max(W,H)):1)*scale;
-  if(pq==="orig"&&k===1&&!turn&&await plainJpeg(f)){const data=await stripJpeg(f);if(data)return{data,w:W,h:H,filter:"DCTDecode"}}
-  const c=rotated(),flat=draw(c,c.width*k,c.height*k,true),w=flat.width,h=flat.height;
+  img=await open(f);turn=turns.get(f)||0;box=crops.get(f)||null;
+  const W=img.naturalWidth,H=img.naturalHeight,fitK=(a,b)=>(side?Math.min(1,side/Math.max(a,b)):1)*scale;
+  if(pq==="orig"&&fitK(W,H)===1&&!turn&&!box&&await plainJpeg(f)){const data=await stripJpeg(f);if(data)return{data,w:W,h:H,filter:"DCTDecode"}}
+  const c=rotated(),k=fitK(c.width,c.height),flat=draw(c,c.width*k,c.height*k,true),w=flat.width,h=flat.height;
   if(lossless&&/png|gif|bmp/.test(f.type)&&window.CompressionStream){
     const d=flat.getContext("2d").getImageData(0,0,w,h).data,rgb=new Uint8Array(w*h*3);
     for(let a=0,b=0;a<d.length;a+=4){rgb[b++]=d[a];rgb[b++]=d[a+1];rgb[b++]=d[a+2]}
@@ -1225,7 +1312,7 @@ async function pdfPage(f,pq,side,lossless,scale=1){
   return{data:await blobOf(flat,"image/jpeg",pq==="orig"?.95:+pq),w,h,filter:"DCTDecode"};
 }
 const fileName=()=>{
-  const base=[$("pname").value.trim()||"файл",$("ch").value].filter(Boolean).join("_");
+  const base=[$("pname").value.trim()||(window.LUMA_LANG==="en"?"file":"файл"),$("ch").value].filter(Boolean).join("_");
   return base.replace(/[\\/:*?"<>|]/g,"_").replace(/\s+/g,"_")+".pdf";
 };
 // номер растёт, когда после выпуска выбирают новые страницы
@@ -1249,12 +1336,13 @@ async function makePdf(){
   let i=0;
   try{
     let pages,blob;
+    const{list,skipped}=$("boost").checked?await boostAll():{list:files,skipped:0};
     for(let t=0;t<(max?tries.length:1);t++){
       const[q,scale,keep]=tries[t];pages=[];paint(0);
       for(i=0;i<files.length;i++){
         if(stop)throw new Error("stop");
         say(t?`Файл тяжелее лимита, сжимаю сильнее. Страница ${i+1} из ${files.length}`:`Страница ${i+1} из ${files.length}`);
-        pages.push(await pdfPage(files[i],q,+$("side").value,keep,scale));
+        pages.push(await pdfPage(list[i],q,+$("side").value,keep,scale));
         part=0;base=0;span=1;step(.97*(i+1)/files.length);
       }
       blob=buildPdf(pages,set);
@@ -1265,7 +1353,7 @@ async function makePdf(){
     pdfFile={blob,name};$("pdfShare").hidden=!shareable(blob,name);
     paint(1);while(seen<goal)await new Promise(r=>setTimeout(r,30));
     $("pdfInfo").textContent=`${name}: страниц ${pages.length}, ${size(blob.size)}.`+(moving?` От анимаций в PDF остаётся один кадр (файлов: ${moving}).`:"");
-    $("pdfOut").hidden=false;say(max&&blob.size>max?"PDF готов, но уложиться в лимит не получилось. Разделите картинки на несколько PDF.":"PDF готов.");
+    $("pdfOut").hidden=false;say(max&&blob.size>max?"PDF готов, но уложиться в лимит не получилось. Разделите картинки на несколько PDF.":"PDF готов.");if(skipped)$("status").textContent+=` Без улучшения, фото: ${skipped}.`;
   }catch(e){say(e.message==="stop"?"Сборка PDF остановлена.":e.message==="open"&&files[i]?`Не получилось открыть «${files[i].name}». Уберите этот файл и соберите снова.`:"Не хватило памяти. Выберите качество ниже или меньше страниц.")}
   busy(false);$("load").hidden=$("stop").hidden=true;
   if(!$("pdfOut").hidden)$("pdfOut").scrollIntoView({behavior:still()?"auto":"smooth",block:"nearest"});
@@ -1281,11 +1369,29 @@ async function track(btn,job){
   btn.textContent=text;delete btn.dataset.busy;
 }
 $("pdfSave").onclick=()=>track($("pdfSave"),async()=>{const ok=await give(pdfFile.blob,pdfFile.name);if(ok)released();return ok});
+$("boost").onchange=()=>{say("");view()};
+let boosting=false;const boosted=new WeakMap();
+// улучшенные копии для PDF; запоминаем, чтобы не считать повторно
+async function boostAll(){
+  const list=[];let skipped=0;boosting=true;timing(true);
+  try{for(let i=0;i<files.length;i++){
+    if(stop)throw new Error("stop");
+    const f=files[i],key=JSON.stringify([turns.get(f)||0,crops.get(f)||null]);let hit=boosted.get(f);
+    if(!hit||hit.key!==key){
+      $("aiCount").textContent=label=`Фото ${i+1} из ${files.length}`;base=i/files.length;span=1/files.length;part=0;
+      try{const r=await one(f,{enh:true,soft:true,lim:false,max:Infinity,exact:false,want:0,fmt:"auto"});
+        hit={key,file:r.anim?f:new File([r.blob],f.name,{type:r.blob.type})};if(!r.anim)boosted.set(f,hit)}
+      catch(e){if(stop)throw new Error("stop");console.warn(e);skipped++;hit={file:f}}
+    }
+    list.push(hit.file);
+  }}finally{boosting=false;timing(false)}
+  return{list,skipped};
+}
 $("go").onclick=()=>tab==="pdf"?makePdf():run(files);
 $("pick").onchange=e=>show(+e.target.value).catch(()=>say("Не удалось показать фото."));
 $("stop").onclick=()=>{
   stop=true;
-  if(tab!=="enh"){say("Остановлю после текущего фото.");return}
+  if(tab!=="enh"&&!boosting){say("Остановлю после текущего фото.");return}
   $("stop").disabled=true;say("Отменяю…");cancel?.();
 };
 $("retry").onclick=()=>run(retryList,results);
@@ -1330,7 +1436,7 @@ $("gallery").onclick=()=>{
     navigator.share({files:list}).catch(e=>{if(e.name!=="AbortError")oneByOne()});
   }else oneByOne();
 };
-$("zipall").onclick=()=>track($("zipall"),async()=>{say("Собираю архив…");try{const z=await zip(results,v=>say(`Собираю архив… ${Math.floor(v*100)}%`));say("Архив готов.");return await give(z,"фото.zip")}catch(e){say("Не хватило памяти для архива. Скачайте фото по одному.");return false}});
+$("zipall").onclick=()=>track($("zipall"),async()=>{say("Собираю архив…");try{const z=await zip(results,v=>say(`Собираю архив… ${Math.floor(v*100)}%`));say("Архив готов.");return await give(z,(window.LUMA_LANG==="en"?"photos.zip":"фото.zip"))}catch(e){say("Не хватило памяти для архива. Скачайте фото по одному.");return false}});
 }
 // из исходного JPEG берём только дату съёмки, геометки не переносим
 function shotDate(buf){
@@ -1433,6 +1539,33 @@ if(typeof document!="undefined"){
     s.onkeydown=e=>{if(e.key==="Enter"||e.key===" ")open(e)};
   }
 }
+</script>
+<script>
+if(location.protocol.startsWith("http")){
+  const link=document.createElement("link");link.rel="manifest";link.href="manifest.webmanifest";document.head.append(link);
+  navigator.serviceWorker?.register("sw.js").catch(()=>{});
+  const btn=document.getElementById("install");let offer=null;
+  addEventListener("beforeinstallprompt",e=>{e.preventDefault();offer=e;btn.hidden=false});
+  btn.onclick=()=>{offer?.prompt();offer=null;btn.hidden=true};
+}
+</script>
+<script>
+(()=>{
+const D=new Map([["Сначала улучшить качество","Enhance quality first"],["Займёт больше времени. В первый раз скачается нейросеть.","Takes longer. The neural network downloads the first time."],["Luma: сжать фото и собрать PDF", "Luma: compress photos and make PDFs"], ["Тёмная тема", "Dark theme"], ["Настройки", "Settings"], ["Сжатие, улучшение и PDF. Фото остаются на вашем устройстве.", "Compress, enhance and make PDFs. Photos stay on your device."], ["Сжать", "Compress"], ["Улучшить", "Enhance"], ["Собрать PDF", "Make PDF"], ["Выбрать фото", "Choose photos"], ["Можно перетащить сюда или вставить из буфера", "Drag them here or paste from the clipboard"], ["Добавить ещё", "Add more"], ["Убрать все фото", "Remove all photos"], ["Страница", "Page"], ["по картинке", "fit to image"], ["Качество", "Quality"], ["как оригинал", "original"], ["высокое", "high"], ["среднее", "medium"], ["лёгкий файл", "small file"], ["Название", "Name"], ["Мой альбом", "My album"], ["Дополнительно", "More options"], ["Лимит PDF, МБ", "PDF limit, MB"], ["без лимита", "no limit"], ["Номер", "Number"], ["необязательно", "optional"], ["Ориентация", "Orientation"], ["авто", "auto"], ["Авто", "Auto"], ["книжная", "portrait"], ["альбомная", "landscape"], ["Отступы", "Margins"], ["нет", "none"], ["Нет", "None"], ["5 мм", "5 mm"], ["10 мм", "10 mm"], ["15 мм", "15 mm"], ["20 мм", "20 mm"], ["На странице", "On the page"], ["вся картинка", "whole image"], ["заполнить, обрезав края", "fill, crop edges"], ["Большая сторона", "Longer side"], ["как есть", "unchanged"], ["4000 пикс.", "4000 px"], ["3000 пикс.", "3000 px"], ["2000 пикс.", "2000 px"], ["1500 пикс.", "1500 px"], ["PNG без потерь (только «как оригинал»)", "Lossless PNG (“original” only)"], ["Расставить по названию", "Sort by name"], ["Лимит веса", "Size limit"], ["Готовый размер", "Preset"], ["свой", "custom"], ["для почты", "for email"], ["для соцсетей", "for social media"], ["для документов", "for documents"], ["Свой лимит", "Custom limit"], ["Единица", "Unit"], ["Ровно этот вес", "Exactly this size"], ["Ширина, пикс.", "Width, px"], ["Формат", "Format"], ["Обработать фото", "Process photo"], ["Ход обработки", "Progress"], ["Фото, которое улучшается", "Photo being enhanced"], ["Улучшаю фото", "Enhancing photo"], ["Прошло времени", "Time elapsed"], ["Остановить", "Stop"], ["Повторить", "Retry"], ["Скачать PDF", "Download PDF"], ["Поделиться PDF", "Share PDF"], ["Какое фото показать", "Which photo to show"], ["После обработки", "After"], ["До обработки", "Before"], ["До / после", "Before / after"], ["Приблизить", "Zoom in"], ["Показать целиком", "Fit to screen"], ["Всё в галерею", "Save all to gallery"], ["Скачать это фото", "Download this photo"], ["Поделиться фото", "Share photo"], ["Скачать всё (ZIP)", "Download all (ZIP)"], ["Скачать все по одному", "Download one by one"], ["Обрезка фото", "Crop photo"], ["Свободно", "Free"], ["Отмена", "Cancel"], ["Отменить", "Cancel"], ["Всё фото", "Whole photo"], ["Обрезать", "Crop"], ["Закрыть без сохранения", "Close without saving"], ["Обработка", "Processing"], ["Обрабатывать сразу", "Process immediately"], ["Сжатие сразу после выбора фото", "Compress as soon as photos are chosen"], ["Сохранение", "Saving"], ["Названия файлов", "File names"], ["С пометкой", "With a mark"], ["Как было", "Unchanged"], ["По порядку", "Numbered"], ["Дата съёмки", "Date taken"], ["Остаётся в фото JPEG", "Kept in JPEG photos"], ["Оформление", "Appearance"], ["Анимации всегда", "Always animate"], ["Даже если они выключены на устройстве", "Even if turned off on the device"], ["Цвет приложения", "App color"], ["Готовые", "Presets"], ["Свой цвет", "Custom color"], ["Оттенок", "Hue"], ["Насыщенность", "Saturation"], ["Яркость", "Lightness"], ["Вернуть обычный", "Restore default"], ["Синий", "Blue"], ["Бирюзовый", "Teal"], ["Зелёный", "Green"], ["Оранжевый", "Orange"], ["Красный", "Red"], ["Розовый", "Pink"], ["Фиолетовый", "Purple"], ["Графит", "Graphite"], ["О приложении", "About"], ["Luma сжимает фото, а ещё собирает из них PDF. Всё работает на вашем устройстве, фото никуда не отправляются. Для улучшения в первый раз скачивается нейросеть Real-ESRGAN.", "Luma compresses photos and turns them into PDFs. Everything runs on your device and photos are never uploaded. Enhancing downloads the Real-ESRGAN neural network the first time."], ["Как пользоваться", "How to use"], ["Выберите одно или несколько фото.", "Choose one or more photos."], ["Выберите лимит веса.", "Choose a size limit."], ["Нажмите «Обработать».", "Tap “Process”."], ["Сравните «до и после» и сохраните.", "Compare before and after, then save."], ["Улучшение", "Enhancing"], ["Откройте «Улучшить», выберите фото и нажмите «Улучшить фото».", "Open “Enhance”, choose a photo and tap “Enhance photo”."], ["Откройте «Собрать PDF», расставьте фото по порядку и нажмите «Собрать PDF».", "Open “Make PDF”, put the photos in order and tap “Make PDF”."], ["Установка", "Installing"], ["В меню браузера выберите «Установить» или «На экран „Домой“».", "In the browser menu choose “Install” or “Add to Home Screen”."], ["Полезно знать", "Good to know"], ["Геометки из обработанных фото удаляются.", "Location data is removed from processed photos."], ["Анимации остаются без изменений, вместе с их данными.", "Animations and their metadata are left unchanged."], ["Очень большие снимки уменьшаются до 16 Мп.", "Very large pictures are reduced to 16 MP."], ["Установить приложение", "Install app"], ["Сбросить настройки", "Reset settings"], ["Готово", "Done"], ["Сжать фото", "Compress photo"], ["Улучшить фото", "Enhance photo"], ["Раньше", "Move earlier"], ["Позже", "Move later"], ["Повернуть", "Rotate"], ["Продолжить", "Continue"]]),F=[["Без улучшения, фото:","Not enhanced, photos:"],["Нажмите ещё раз, чтобы убрать все", "Tap again to remove all"], ["Нажмите ещё раз, чтобы сбросить", "Tap again to reset"], ["Это не фото. Выберите картинку.", "This is not a photo. Choose an image."], ["Заменить фото", "Replace photos"], ["Улучшить все", "Enhance all"], ["Сжать все", "Compress all"], ["Всего:", "Total:"], ["Всего ", "Total "], ["Не удалось открыть фото для обрезки.", "Couldn’t open the photo for cropping."], ["Не удалось показать фото.", "Couldn’t show the photo."], ["Не получилось поделиться. Скачайте файл.", "Sharing failed. Download the file."], ["Загружаю нейросеть…", "Loading the neural network…"], ["Считаю прогноз веса…", "Estimating size…"], ["Все фото после обработки: примерно", "All photos after processing: about"], ["Анимация останется без изменений:", "The animation will stay unchanged:"], ["Примерный вес после обработки:", "Estimated size after processing:"], ["Вес после обработки:", "Size after processing:"], ["Вес почти не изменится:", "Size will barely change:"], [" (по первому фото)", " (based on the first photo)"], ["Чтобы уложиться в", "To fit within"], ["фото сожмётся сильнее (без лимита около", "the photo will be compressed harder (without a limit about"], ["Укажите лимит не меньше 20 КБ.", "Set a limit of at least 20 KB."], ["Точный вес можно задать не больше 100 МБ.", "An exact size can be 100 MB at most."], ["Готовлю сравнение «до и после»…", "Preparing the before and after view…"], ["Улучшение отменено.", "Enhancing cancelled."], ["Готово:", "Done:"], ["Ради лимита уменьшено разрешение, фото:", "Resolution reduced to meet the limit, photos:"], ["Ради лимита уменьшено до", "Reduced to meet the limit to"], ["Не получилось:", "Failed:"], ["Не обработано фото:", "Photos not processed:"], ["Причина:", "Reason:"], ["не удалось скачать нейросеть, проверьте интернет", "couldn’t download the neural network, check your connection"], ["устройство не справилось, попробуйте фото поменьше", "the device couldn’t manage it, try a smaller photo"], ["HEIC не открылся, проверьте интернет", "HEIC didn’t open, check your connection"], ["формат не открывается", "unsupported format"], ["не влезает в лимит", "doesn’t fit the limit"], ["анимация тяжелее лимита, а сжать её без потери движения нельзя", "the animation exceeds the limit and can’t be compressed without losing motion"], ["не хватило памяти или сбой обработки", "out of memory or processing failed"], ["анимацию улучшить нельзя", "animations can’t be enhanced"], ["картинки с прозрачностью не улучшаются", "images with transparency can’t be enhanced"], ["обработка на устройстве", "processing on device"], ["сжимаю и сохраняю", "compressing and saving"], ["открываю", "opening"], ["легче на", "smaller by"], ["тяжелее на", "larger by"], ["Увеличено не полностью", "Not fully upscaled"], ["Уменьшено", "Reduced"], ["предел обработки 16 Мп.", "the processing limit is 16 MP."], ["Анимация оставлена без изменений, чтобы не пропало движение.", "Animation left unchanged to keep the motion."], ["Поворот и обрезка к анимации не применяются.", "Rotate and crop don’t apply to animations."], ["Точный вес:", "Exact size:"], ["байт.", "bytes."], ["Размер:", "Dimensions:"], ["Файл тяжелее лимита, сжимаю сильнее.", "File exceeds the limit, compressing harder."], ["Файл:", "File:"], ["Страница", "Page"], [": страниц ", ", pages: "], ["От анимаций в PDF остаётся один кадр (файлов:", "Animations become a single frame in PDF (files:"], ["PDF готов, но уложиться в лимит не получилось. Разделите картинки на несколько PDF.", "PDF is ready but exceeds the limit. Split the images into several PDFs."], ["PDF готов.", "PDF is ready."], ["Сборка PDF остановлена.", "PDF creation stopped."], ["Не получилось открыть", "Couldn’t open"], ["Уберите этот файл и соберите снова.", "Remove this file and try again."], ["Не хватило памяти. Выберите качество ниже или меньше страниц.", "Out of memory. Choose lower quality or fewer pages."], ["Не хватило памяти для архива. Скачайте фото по одному.", "Not enough memory for the archive. Download photos one by one."], ["Остановлю после текущего фото.", "Will stop after this photo."], ["Отменяю…", "Cancelling…"], ["Скачиваю…", "Downloading…"], ["Скачивание здесь недоступно.", "Downloading isn’t available here."], ["Файл не сохранён. Попробуйте ещё раз или скачайте фото по одному.", "File not saved. Try again or download photos one by one."], ["Сохранение здесь недоступно.", "Saving isn’t available here."], ["Остановлено: сохранено", "Stopped: saved"], ["Сохраняю", "Saving"], ["Можно скачать архивом ZIP.", "You can download a ZIP."], ["Отправлено на скачивание:", "Sent to download:"], ["Если фото не в галерее, проверьте папку загрузок.", "If photos aren’t in the gallery, check Downloads."], ["В открывшемся меню выберите «Сохранить изображения».", "In the menu choose “Save images”."], ["Собираю архив…", "Building archive…"], ["Архив готов.", "Archive ready."], ["Не открывается", "Won’t open"], ["Фото из буфера", "Clipboard photo"], [" · изменено", " · edited"], ["Убрать ", "Remove "], ["Обрезать ", "Crop "], [" из ", " of "], ["Фото", "Photo"], ["фото", "photos"]].sort((a,b)=>b[0].length-a[0].length),src=new WeakMap(),A=["aria-label","placeholder","title","alt"];
+let lang="ru";try{lang=localStorage.getItem("luma-lang")||(navigator.language.startsWith("ru")?"ru":"en")}catch(e){}
+const en=s=>{const k=s.replace(/[ \t\n]+/g," ").trim();if(D.has(k))return s.replace(s.trim(),()=>D.get(k));
+for(const[a,b]of F)s=s.split(a).join(b);
+return s.replace(/(\d),(\d+)(?=\u00a0(МБ|MB))/g,"$1.$2").replace(/КБ/g,"KB").replace(/МБ/g,"MB").replace(/Мп/g,"MP")};
+function set(n,key,val,write){let m=src.get(n);if(!m)src.set(n,m={});let r=m[key];
+if(!r||val!==r.out)r=m[key]={ru:val};r.out=lang==="en"?en(r.ru):r.ru;if(r.out!==val)write(r.out)}
+function walk(n){if(n.nodeType===3){if(!n.parentNode||!/^(SCRIPT|STYLE)$/.test(n.parentNode.nodeName))set(n,"t",n.data,v=>n.data=v);return}
+if(n.nodeType!==1||/^(SCRIPT|STYLE)$/.test(n.nodeName)||n.id==="lang")return;
+for(const a of A)if(n.hasAttribute(a))set(n,a,n.getAttribute(a),v=>n.setAttribute(a,v));n.childNodes.forEach(walk)}
+const all=()=>{document.documentElement.lang=lang;walk(document.documentElement);window.LUMA_LANG=lang};
+new MutationObserver(l=>l.forEach(m=>m.type==="childList"?m.addedNodes.forEach(walk):walk(m.target))).observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:A});
+const sel=document.getElementById("lang");sel.value=lang;
+sel.onchange=()=>{lang=sel.value;try{localStorage.setItem("luma-lang",lang)}catch(e){}all()};all();
+})();
 </script>
 </body>
 </html>
